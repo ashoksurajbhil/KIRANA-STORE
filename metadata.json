@@ -1,0 +1,6 @@
+{
+  "name": "किराना स्टोर ऐप - Kirana & Grocery Store",
+  "description": "Mobile-first PWA for Indian Kirana & Grocery stores with real-time customer storefront, barcode scanner, POS billing, and admin inventory management.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}

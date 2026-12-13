@@ -1,0 +1,777 @@
+import React, { useState } from 'react';
+import { 
+  ShieldCheck, Package, ShoppingCart, ClipboardList, Settings, 
+  Plus, Search, Camera, QrCode, Download, Upload, CheckCircle2, 
+  AlertTriangle, Trash2, Edit, Printer, Send, RefreshCw, Lock, ArrowLeft
+} from 'lucide-react';
+import { Product, ShopSettings, CustomerOrder, POSBill, AdminTab, Language } from '../types';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { ProductModal } from './ProductModal';
+import confetti from 'canvas-confetti';
+
+interface AdminPanelProps {
+  products: Product[];
+  shopSettings: ShopSettings;
+  orders: CustomerOrder[];
+  posBills: POSBill[];
+  onSaveProduct: (product: Product) => void;
+  onDeleteProduct: (productId: string) => void;
+  onSaveSettings: (settings: ShopSettings) => void;
+  onUpdateOrderStatus: (orderId: string, status: CustomerOrder['status']) => void;
+  onSavePOSBill: (bill: POSBill) => void;
+  onExportBackup: () => string;
+  onImportBackup: (json: string) => boolean;
+  onExitAdmin: () => void;
+  language: Language;
+}
+
+export const AdminPanel: React.FC<AdminPanelProps> = ({
+  products,
+  shopSettings,
+  orders,
+  posBills,
+  onSaveProduct,
+  onDeleteProduct,
+  onSaveSettings,
+  onUpdateOrderStatus,
+  onSavePOSBill,
+  onExportBackup,
+  onImportBackup,
+  onExitAdmin,
+  language
+}) => {
+  const [activeTab, setActiveTab] = useState<AdminTab>('inventory');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+  // POS State
+  const [posCart, setPosCart] = useState<{ product: Product; quantity: number }[]>([]);
+  const [posCustomDiscount, setPosCustomDiscount] = useState<number>(0);
+  const [posPaymentMethod, setPosPaymentMethod] = useState<'cash' | 'upi' | 'udhaar'>('cash');
+  const [lastPOSBill, setLastPOSBill] = useState<POSBill | null>(null);
+
+  // Settings State
+  const [settingsForm, setSettingsForm] = useState<ShopSettings>(shopSettings);
+  const [currentPinInput, setCurrentPinInput] = useState('');
+  const [newPinInput, setNewPinInput] = useState('');
+
+  // Stats
+  const totalItemsCount = products.length;
+  const inStockCount = products.filter(p => p.inStock && p.stock > 0).length;
+  const outOfStockCount = products.filter(p => !p.inStock || p.stock === 0).length;
+  const lowStockCount = products.filter(p => p.stock > 0 && p.stock <= p.minStockAlert).length;
+  const totalStockValue = products.reduce((sum, p) => sum + (p.sellingPrice * p.stock), 0);
+
+  const handleScanSuccess = (code: string) => {
+    setIsScannerOpen(false);
+    // Check if product exists
+    const found = products.find(p => p.barcode === code);
+    if (found) {
+      if (activeTab === 'pos') {
+        // Add to POS cart
+        handleAddToPOS(found);
+      } else {
+        // Open edit modal
+        setEditingProduct(found);
+        setIsProductModalOpen(true);
+      }
+    } else {
+      // New product
+      setEditingProduct(null);
+      setScannedBarcode(code);
+      setIsProductModalOpen(true);
+    }
+  };
+
+  const handleAddToPOS = (product: Product) => {
+    if (product.stock <= 0) {
+      alert(language === 'hi' ? 'यह आइटम स्टॉक में नहीं है!' : 'This item is out of stock!');
+      return;
+    }
+    setPosCart(prev => {
+      const existing = prev.find(i => i.product.id === product.id);
+      if (existing) {
+        if (existing.quantity >= product.stock) {
+          alert(language === 'hi' ? 'स्टॉक सीमा समाप्त!' : 'Stock limit reached!');
+          return prev;
+        }
+        return prev.map(i => i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i);
+      }
+      return [...prev, { product, quantity: 1 }];
+    });
+  };
+
+  const handlePOSCheckout = () => {
+    if (posCart.length === 0) return;
+
+    const totalMrp = posCart.reduce((sum, i) => sum + (i.product.mrp * i.quantity), 0);
+    const subtotal = posCart.reduce((sum, i) => sum + (i.product.sellingPrice * i.quantity), 0);
+    const finalAmount = Math.max(0, subtotal - posCustomDiscount);
+
+    const bill: POSBill = {
+      id: `POS-${Math.floor(1000 + Math.random() * 9000)}`,
+      items: posCart.map(i => ({
+        productId: i.product.id,
+        nameEn: i.product.nameEn,
+        quantity: i.quantity,
+        price: i.product.sellingPrice,
+        unit: i.product.unit
+      })),
+      totalMrp,
+      discount: (totalMrp - subtotal) + posCustomDiscount,
+      finalAmount,
+      paymentMethod: posPaymentMethod,
+      timestamp: Date.now()
+    };
+
+    // Deduct stock
+    posCart.forEach(i => {
+      const updatedStock = Math.max(0, i.product.stock - i.quantity);
+      onSaveProduct({
+        ...i.product,
+        stock: updatedStock,
+        inStock: updatedStock > 0
+      });
+    });
+
+    onSavePOSBill(bill);
+    setLastPOSBill(bill);
+    setPosCart([]);
+    setPosCustomDiscount(0);
+    try {
+      confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+    } catch {}
+  };
+
+  const handleSaveSettingsSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPinInput.trim()) {
+      if (currentPinInput !== shopSettings.adminPin) {
+        alert(language === 'hi' ? 'वर्तमान पिन गलत है!' : 'Current Admin PIN is incorrect!');
+        return;
+      }
+      settingsForm.adminPin = newPinInput.trim();
+    }
+    onSaveSettings(settingsForm);
+    alert(language === 'hi' ? 'सेटिंग्स सफलतापूर्वक सहेज ली गईं।' : 'Shop settings updated successfully.');
+    setCurrentPinInput('');
+    setNewPinInput('');
+  };
+
+  const filteredInventory = products.filter(p =>
+    p.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    p.nameHi.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    p.barcode.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="min-h-screen bg-gray-100 pb-20">
+      {/* Top Admin Header */}
+      <header className="bg-gradient-to-r from-gray-900 to-gray-800 text-white shadow-lg sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={onExitAdmin}
+              className="p-2 bg-white/10 hover:bg-white/20 rounded-xl transition flex items-center gap-1.5 text-xs font-semibold"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{language === 'hi' ? 'स्टोरफ्रंट देखें' : 'Storefront'}</span>
+            </button>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-6 h-6 text-emerald-400" />
+              <h1 className="font-bold text-base sm:text-lg">
+                {language === 'hi' ? 'दुकानदार एडमिन पैनल (Shopkeeper Admin)' : 'Shopkeeper Admin Panel'}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsScannerOpen(true)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md transition"
+            >
+              <Camera className="w-4 h-4" />
+              <span>{language === 'hi' ? 'स्कैन बारकोड' : 'Scan Barcode'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Dashboard Summary Strip */}
+        <div className="bg-gray-800/90 border-t border-gray-700 px-4 py-2 text-xs">
+          <div className="max-w-6xl mx-auto grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+            <div className="bg-gray-700/50 p-2 rounded-xl">
+              <span className="text-gray-400 block">{language === 'hi' ? 'कुल आइटम' : 'Total Items'}</span>
+              <span className="font-bold text-sm text-white">{totalItemsCount}</span>
+            </div>
+            <div className="bg-emerald-950/50 p-2 rounded-xl border border-emerald-800/50">
+              <span className="text-emerald-400 block">{language === 'hi' ? 'स्टॉक में' : 'In Stock'}</span>
+              <span className="font-bold text-sm text-emerald-300">{inStockCount}</span>
+            </div>
+            <div className="bg-red-950/50 p-2 rounded-xl border border-red-800/50">
+              <span className="text-red-400 block">{language === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock'}</span>
+              <span className="font-bold text-sm text-red-300">{outOfStockCount}</span>
+            </div>
+            <div className="bg-amber-950/50 p-2 rounded-xl border border-amber-800/50">
+              <span className="text-amber-400 block">{language === 'hi' ? 'कम स्टॉक' : 'Low Stock'}</span>
+              <span className="font-bold text-sm text-amber-300">{lowStockCount}</span>
+            </div>
+            <div className="bg-blue-950/50 p-2 rounded-xl border border-blue-800/50 col-span-2 sm:col-span-1">
+              <span className="text-blue-400 block">{language === 'hi' ? 'कुल स्टॉक मूल्य' : 'Stock Value'}</span>
+              <span className="font-bold text-sm text-blue-300">₹{totalStockValue.toLocaleString()}</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Navigation Tabs */}
+      <div className="bg-white border-b border-gray-200 sticky top-[108px] z-20 shadow-xs">
+        <div className="max-w-6xl mx-auto px-4 flex gap-2 overflow-x-auto py-2">
+          <button
+            onClick={() => setActiveTab('inventory')}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition ${activeTab === 'inventory' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+          >
+            <Package className="w-4 h-4" />
+            {language === 'hi' ? 'इन्वेंट्री प्रबंधन (Inventory)' : 'Inventory Management'}
+          </button>
+          <button
+            onClick={() => setActiveTab('pos')}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition ${activeTab === 'pos' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+          >
+            <ShoppingCart className="w-4 h-4" />
+            {language === 'hi' ? 'काउंटर बिलिंग (POS)' : 'Counter POS Billing'}
+          </button>
+          <button
+            onClick={() => setActiveTab('orders')}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition ${activeTab === 'orders' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+          >
+            <ClipboardList className="w-4 h-4" />
+            {language === 'hi' ? `ऑर्डर (${orders.length})` : `Customer Orders (${orders.length})`}
+          </button>
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition ${activeTab === 'settings' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+          >
+            <Settings className="w-4 h-4" />
+            {language === 'hi' ? 'सेटिंग्स व बैकअप (Settings)' : 'Settings & Backup'}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Tab Content */}
+      <div className="max-w-6xl mx-auto px-4 pt-6">
+        {/* 1. INVENTORY TAB */}
+        {activeTab === 'inventory' && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={language === 'hi' ? 'आइटम या बारकोड खोजें...' : 'Search item or barcode...'}
+                  className="w-full border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <button
+                onClick={() => {
+                  setEditingProduct(null);
+                  setScannedBarcode('');
+                  setIsProductModalOpen(true);
+                }}
+                className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-bold shadow-md flex items-center justify-center gap-2 transition"
+              >
+                <Plus className="w-4 h-4" />
+                {language === 'hi' ? 'नया आइटम जोड़ें' : 'Add New Item'}
+              </button>
+            </div>
+
+            {/* Inventory Table / Grid */}
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-600 uppercase tracking-wider">
+                      <th className="p-3">Item</th>
+                      <th className="p-3">Category</th>
+                      <th className="p-3">MRP / Selling</th>
+                      <th className="p-3">Wholesale</th>
+                      <th className="p-3">Stock</th>
+                      <th className="p-3">Status</th>
+                      <th className="p-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 text-sm">
+                    {filteredInventory.map(product => (
+                      <tr key={product.id} className="hover:bg-gray-50/80 transition">
+                        <td className="p-3 flex items-center gap-3">
+                          <img src={product.image} alt="" className="w-10 h-10 object-cover rounded-xl shrink-0" />
+                          <div>
+                            <p className="font-bold text-gray-900">{language === 'hi' ? product.nameHi : product.nameEn}</p>
+                            <p className="text-xs text-gray-400 font-mono">Barcode: {product.barcode}</p>
+                          </div>
+                        </td>
+                        <td className="p-3 text-xs text-gray-600">{product.category}</td>
+                        <td className="p-3">
+                          <span className="font-bold text-emerald-700">₹{product.sellingPrice}</span>
+                          <span className="text-xs text-gray-400 line-through ml-1.5">₹{product.mrp}</span>
+                        </td>
+                        <td className="p-3 text-xs font-semibold text-amber-800">
+                          ₹{product.wholesaleRate || '-'}
+                        </td>
+                        <td className="p-3">
+                          <span className={`font-bold ${product.stock <= product.minStockAlert ? 'text-amber-600' : 'text-gray-800'}`}>
+                            {product.stock} {product.unit}
+                          </span>
+                          {product.stock <= product.minStockAlert && (
+                            <span className="block text-[10px] text-amber-600 font-bold">Low Stock!</span>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <button
+                            onClick={() => onSaveProduct({ ...product, inStock: !product.inStock, stock: !product.inStock && product.stock === 0 ? 10 : product.stock })}
+                            className={`px-3 py-1 rounded-full text-xs font-bold transition ${product.inStock && product.stock > 0 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}`}
+                          >
+                            {product.inStock && product.stock > 0 ? (language === 'hi' ? 'स्टॉक में' : 'In Stock') : (language === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock')}
+                          </button>
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => {
+                                setEditingProduct(product);
+                                setIsProductModalOpen(true);
+                              }}
+                              className="p-1.5 hover:bg-gray-100 text-blue-600 rounded-lg transition"
+                              title="Edit"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (confirm(language === 'hi' ? 'क्या आप इस आइटम को हटाना चाहते हैं?' : 'Delete this item?')) {
+                                  onDeleteProduct(product.id);
+                                }
+                              }}
+                              className="p-1.5 hover:bg-red-50 text-red-600 rounded-lg transition"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2. POS QUICK BILLING TAB */}
+        {activeTab === 'pos' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Left: Product tap / scan list */}
+            <div className="lg:col-span-2 space-y-4">
+              <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center justify-between gap-3">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={language === 'hi' ? 'काउंटर पर बिलिंग के लिए आइटम खोजें...' : 'Search items for counter POS billing...'}
+                    className="w-full border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <button
+                  onClick={() => setIsScannerOpen(true)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition shadow-sm"
+                >
+                  <Camera className="w-4 h-4" />
+                  <span>{language === 'hi' ? 'स्कैन' : 'Scan'}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {products.filter(p => p.inStock && p.stock > 0).map(product => (
+                  <button
+                    key={product.id}
+                    onClick={() => handleAddToPOS(product)}
+                    className="bg-white border border-gray-200 hover:border-emerald-500 rounded-2xl p-3 text-left shadow-xs hover:shadow-md transition flex flex-col justify-between group"
+                  >
+                    <div className="flex items-center gap-2 mb-2">
+                      <img src={product.image} alt="" className="w-10 h-10 object-cover rounded-xl shrink-0" />
+                      <div>
+                        <h4 className="font-bold text-xs text-gray-800 line-clamp-1 group-hover:text-emerald-700">
+                          {language === 'hi' ? product.nameHi : product.nameEn}
+                        </h4>
+                        <span className="text-[11px] text-emerald-700 font-bold">₹{product.sellingPrice}</span>
+                      </div>
+                    </div>
+                    <span className="text-[10px] bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded font-bold w-fit">
+                      + Tap to Bill
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Right: Active Bill Checkout */}
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 flex flex-col justify-between h-fit space-y-4">
+              <div>
+                <h3 className="font-bold text-base text-gray-900 border-b border-gray-100 pb-3 flex items-center gap-2">
+                  <ShoppingCart className="w-5 h-5 text-emerald-600" />
+                  <span>{language === 'hi' ? 'काउंटर बिल (POS Bill)' : 'Quick POS Bill'}</span>
+                </h3>
+
+                <div className="divide-y divide-gray-100 max-h-60 overflow-y-auto my-3">
+                  {posCart.length === 0 ? (
+                    <p className="text-center text-gray-400 text-xs py-8">
+                      {language === 'hi' ? 'बिल में आइटम जोड़ने के लिए ऊपर टैप करें' : 'Tap items or scan barcode to add to bill'}
+                    </p>
+                  ) : (
+                    posCart.map(item => (
+                      <div key={item.product.id} className="py-2.5 flex items-center justify-between text-xs">
+                        <div>
+                          <p className="font-bold text-gray-800">{language === 'hi' ? item.product.nameHi : item.product.nameEn}</p>
+                          <span className="text-gray-500">{item.quantity} x ₹{item.product.sellingPrice}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-gray-900">₹{item.quantity * item.product.sellingPrice}</span>
+                          <button
+                            onClick={() => setPosCart(prev => prev.filter(i => i.product.id !== item.product.id))}
+                            className="text-red-500 hover:bg-red-50 p-1 rounded"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {posCart.length > 0 && (
+                <div className="space-y-3 pt-3 border-t border-gray-200">
+                  <div className="flex items-center justify-between text-xs font-semibold text-gray-600">
+                    <span>{language === 'hi' ? 'कस्टम छूट (Extra Discount):' : 'Custom Bill Discount:'}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={posCustomDiscount}
+                      onChange={(e) => setPosCustomDiscount(Number(e.target.value))}
+                      className="w-20 border border-gray-300 rounded-lg px-2 py-1 text-right text-xs font-bold"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between text-base font-extrabold text-gray-900">
+                    <span>{language === 'hi' ? 'कुल देय (Total Payable):' : 'Final Amount:'}</span>
+                    <span className="text-emerald-600">
+                      ₹{Math.max(0, posCart.reduce((sum, i) => sum + (i.product.sellingPrice * i.quantity), 0) - posCustomDiscount)}
+                    </span>
+                  </div>
+
+                  {/* Payment Method */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPosPaymentMethod('cash')}
+                      className={`py-1.5 rounded-lg text-xs font-bold transition ${posPaymentMethod === 'cash' ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                    >
+                      Cash (नकद)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPosPaymentMethod('upi')}
+                      className={`py-1.5 rounded-lg text-xs font-bold transition ${posPaymentMethod === 'upi' ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                    >
+                      UPI (क्यूआर)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPosPaymentMethod('udhaar')}
+                      className={`py-1.5 rounded-lg text-xs font-bold transition ${posPaymentMethod === 'udhaar' ? 'bg-amber-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                    >
+                      Udhaar (उधार)
+                    </button>
+                  </div>
+
+                  <button
+                    onClick={handlePOSCheckout}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition text-sm"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    {language === 'hi' ? 'बिल पूरा करें और प्रिंट करें' : 'Complete & Print Bill'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 3. CUSTOMER ORDERS TAB */}
+        {activeTab === 'orders' && (
+          <div className="space-y-4">
+            <h2 className="font-bold text-gray-800 text-base">
+              {language === 'hi' ? 'व्हाट्सएप से प्राप्त ग्राहक ऑर्डर' : 'Customer Orders Received via WhatsApp'}
+            </h2>
+
+            {orders.length === 0 ? (
+              <div className="bg-white p-12 rounded-2xl text-center border border-gray-200 text-gray-400">
+                <ClipboardList className="w-12 h-12 mx-auto mb-2 text-gray-300" />
+                <p className="font-medium text-gray-600">
+                  {language === 'hi' ? 'अभी तक कोई ऑर्डर नहीं मिला है' : 'No customer orders received yet'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {orders.map(order => (
+                  <div key={order.id} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-emerald-700 text-sm">#{order.id}</span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${order.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {order.status}
+                        </span>
+                        <span className="text-xs text-gray-400">
+                          {new Date(order.timestamp).toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="font-bold text-gray-900 text-sm">
+                        {order.customerName} ({order.customerPhone})
+                      </p>
+                      <p className="text-xs text-gray-600">
+                        📍 {order.address || 'Store Pickup'} ({order.deliveryType})
+                      </p>
+                      <div className="text-xs text-gray-500 pt-1">
+                        {order.items.map(i => `${i.nameEn} (${i.quantity} ${i.unit})`).join(', ')}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-t-0 pt-3 sm:pt-0 border-gray-100">
+                      <div className="text-right">
+                        <span className="text-xs text-gray-400 block">Total</span>
+                        <span className="font-extrabold text-base text-gray-900">₹{order.finalAmount}</span>
+                      </div>
+                      {order.status !== 'completed' ? (
+                        <button
+                          onClick={() => onUpdateOrderStatus(order.id, 'completed')}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm"
+                        >
+                          {language === 'hi' ? 'पूर्ण करें' : 'Mark Completed'}
+                        </button>
+                      ) : (
+                        <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-xl">
+                          ✓ Completed
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 4. SETTINGS & BACKUP TAB */}
+        {activeTab === 'settings' && (
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 max-w-2xl mx-auto space-y-6">
+            <h2 className="font-bold text-lg text-gray-900 border-b border-gray-100 pb-3 flex items-center gap-2">
+              <Settings className="w-5 h-5 text-emerald-600" />
+              <span>{language === 'hi' ? 'दुकान सेटिंग्स व बैकअप' : 'Shop Settings & Data Backup'}</span>
+            </h2>
+
+            <form onSubmit={handleSaveSettingsSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    {language === 'hi' ? 'दुकान का नाम (English)' : 'Shop Name (English)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.shopNameEn}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, shopNameEn: e.target.value })}
+                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    {language === 'hi' ? 'दुकान का नाम (हिंदी)' : 'Shop Name (Hindi)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.shopNameHi}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, shopNameHi: e.target.value })}
+                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    {language === 'hi' ? 'दुकानदार का नाम' : 'Owner Name'}
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.ownerName}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, ownerName: e.target.value })}
+                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    {language === 'hi' ? 'व्हाट्सएप ऑर्डर नंबर (With Country Code)' : 'WhatsApp Number (e.g. 919876543210)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.whatsappNumber}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, whatsappNumber: e.target.value })}
+                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  {language === 'hi' ? 'दुकान का पूरा पता' : 'Shop Address'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={settingsForm.address}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
+                  className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  {language === 'hi' ? 'विशेष ऑफर बैनर टेक्स्ट' : 'Special Offer Banner Text'}
+                </label>
+                <input
+                  type="text"
+                  value={settingsForm.specialOfferBanner}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, specialOfferBanner: e.target.value })}
+                  className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              {/* Admin PIN change */}
+              <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl space-y-3">
+                <h3 className="font-bold text-xs text-amber-900 uppercase">
+                  {language === 'hi' ? 'एडमिन सुरक्षा पिन बदलें' : 'Change Admin Security PIN'}
+                </h3>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">Current PIN</label>
+                    <input
+                      type="password"
+                      maxLength={4}
+                      value={currentPinInput}
+                      onChange={(e) => setCurrentPinInput(e.target.value)}
+                      placeholder="1234"
+                      className="w-full bg-white border border-gray-300 rounded-lg px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">New PIN</label>
+                    <input
+                      type="password"
+                      maxLength={4}
+                      value={newPinInput}
+                      onChange={(e) => setNewPinInput(e.target.value)}
+                      placeholder="New PIN"
+                      className="w-full bg-white border border-gray-300 rounded-lg px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md transition text-sm"
+              >
+                {language === 'hi' ? 'सेटिंग्स सहेजें' : 'Save Shop Settings'}
+              </button>
+            </form>
+
+            {/* JSON Backup & Restore */}
+            <div className="border-t border-gray-200 pt-6 space-y-3">
+              <h3 className="font-bold text-sm text-gray-900">
+                {language === 'hi' ? 'डेटा बैकअप और रिस्टोर (JSON)' : 'Data Backup & JSON Restore'}
+              </h3>
+              <p className="text-xs text-gray-500">
+                {language === 'hi' ? 'सुरक्षा के लिए अपनी दुकान का पूरा डेटा JSON फाइल में डाउनलोड करें।' : 'Export all store inventory, orders, and bills to a JSON file for backup.'}
+              </p>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(onExportBackup());
+                    const downloadAnchor = document.createElement('a');
+                    downloadAnchor.setAttribute("href", dataStr);
+                    downloadAnchor.setAttribute("download", `kirana_store_backup_${Date.now()}.json`);
+                    document.body.appendChild(downloadAnchor);
+                    downloadAnchor.click();
+                    downloadAnchor.remove();
+                  }}
+                  className="bg-gray-800 hover:bg-gray-900 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition"
+                >
+                  <Download className="w-4 h-4" />
+                  {language === 'hi' ? 'बैकअप डाउनलोड करें' : 'Export JSON Backup'}
+                </button>
+                <label className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer transition">
+                  <Upload className="w-4 h-4" />
+                  <span>{language === 'hi' ? 'बैकअप रिस्टोर करें' : 'Import JSON Backup'}</span>
+                  <input
+                    type="file"
+                    accept=".json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = (event) => {
+                        const content = event.target?.result as string;
+                        if (content && onImportBackup(content)) {
+                          alert(language === 'hi' ? 'बैकअप सफलतापूर्वक रिस्टोर हो गया!' : 'Backup restored successfully!');
+                        } else {
+                          alert(language === 'hi' ? 'अमान्य बैकअप फाइल।' : 'Invalid backup file.');
+                        }
+                      };
+                      reader.readAsText(file);
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Barcode Scanner Modal */}
+      <BarcodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScanSuccess={handleScanSuccess}
+        language={language}
+      />
+
+      {/* Product Modal */}
+      <ProductModal
+        isOpen={isProductModalOpen}
+        onClose={() => setIsProductModalOpen(false)}
+        onSave={onSaveProduct}
+        initialProduct={editingProduct}
+        defaultBarcode={scannedBarcode}
+        language={language}
+      />
+    </div>
+  );
+};

@@ -1,0 +1,174 @@
+import React, { useState, useEffect } from 'react';
+import { Product, ShopSettings, CustomerOrder, POSBill, CartItem, AppMode, Language } from './types';
+import { dbService } from './services/db';
+import { Storefront } from './components/Storefront';
+import { AdminPanel } from './components/AdminPanel';
+import { CartDrawer } from './components/CartDrawer';
+import { AdminPinModal } from './components/AdminPinModal';
+
+export default function App() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [shopSettings, setShopSettings] = useState<ShopSettings>(dbService.getShopSettings());
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [posBills, setPosBills] = useState<POSBill[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  
+  const [mode, setMode] = useState<AppMode>('customer');
+  const [language, setLanguage] = useState<Language>('hi'); // Default Hindi for Indian Kirana Store
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isAdminPinOpen, setIsAdminPinOpen] = useState(false);
+
+  const loadData = () => {
+    setProducts(dbService.getProducts());
+    setShopSettings(dbService.getShopSettings());
+    setOrders(dbService.getOrders());
+    setPosBills(dbService.getPOSBills());
+  };
+
+  useEffect(() => {
+    loadData();
+    const handleStorageChange = () => {
+      loadData();
+    };
+    window.addEventListener('storage', handleStorageChange);
+    window.addEventListener('kirana_data_updated', handleStorageChange);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('kirana_data_updated', handleStorageChange);
+    };
+  }, []);
+
+  const handleAddToCart = (product: Product) => {
+    setCart(prev => {
+      const existing = prev.find(i => i.product.id === product.id);
+      if (existing) {
+        return prev.map(i => i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i);
+      }
+      return [...prev, { product, quantity: 1 }];
+    });
+  };
+
+  const handleUpdateQuantity = (productId: string, delta: number) => {
+    setCart(prev => {
+      return prev.map(item => {
+        if (item.product.id === productId) {
+          const newQty = item.quantity + delta;
+          return newQty > 0 ? { ...item, quantity: newQty } : null;
+        }
+        return item;
+      }).filter(Boolean) as CartItem[];
+    });
+  };
+
+  const handleRemoveItem = (productId: string) => {
+    setCart(prev => prev.filter(item => item.product.id !== productId));
+  };
+
+  const handleSaveProduct = (product: Product) => {
+    const current = dbService.getProducts();
+    const index = current.findIndex(p => p.id === product.id);
+    let updated: Product[];
+    if (index >= 0) {
+      updated = current.map(p => p.id === product.id ? product : p);
+    } else {
+      updated = [product, ...current];
+    }
+    dbService.saveProducts(updated);
+    loadData();
+  };
+
+  const handleDeleteProduct = (productId: string) => {
+    const current = dbService.getProducts();
+    const updated = current.filter(p => p.id !== productId);
+    dbService.saveProducts(updated);
+    loadData();
+  };
+
+  const handleSaveSettings = (settings: ShopSettings) => {
+    dbService.saveShopSettings(settings);
+    loadData();
+  };
+
+  const handleUpdateOrderStatus = (orderId: string, status: CustomerOrder['status']) => {
+    dbService.updateOrderStatus(orderId, status);
+    loadData();
+  };
+
+  const handleSavePOSBill = (bill: POSBill) => {
+    dbService.savePOSBill(bill);
+    loadData();
+  };
+
+  const handleOrderSubmitted = (orderData: CustomerOrder) => {
+    dbService.saveOrder(orderData);
+    loadData();
+  };
+
+  const handleExportBackup = () => {
+    return dbService.exportBackupJson();
+  };
+
+  const handleImportBackup = (jsonString: string) => {
+    const success = dbService.importBackupJson(jsonString);
+    if (success) {
+      loadData();
+    }
+    return success;
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 text-gray-900 font-sans selection:bg-emerald-500 selection:text-white">
+      {mode === 'customer' ? (
+        <Storefront
+          products={products}
+          shopSettings={shopSettings}
+          cart={cart}
+          onAddToCart={handleAddToCart}
+          onUpdateQuantity={handleUpdateQuantity}
+          onOpenCart={() => setIsCartOpen(true)}
+          language={language}
+          onToggleLanguage={() => setLanguage(l => l === 'hi' ? 'en' : 'hi')}
+          onOpenAdminPin={() => setIsAdminPinOpen(true)}
+        />
+      ) : (
+        <AdminPanel
+          products={products}
+          shopSettings={shopSettings}
+          orders={orders}
+          posBills={posBills}
+          onSaveProduct={handleSaveProduct}
+          onDeleteProduct={handleDeleteProduct}
+          onSaveSettings={handleSaveSettings}
+          onUpdateOrderStatus={handleUpdateOrderStatus}
+          onSavePOSBill={handleSavePOSBill}
+          onExportBackup={handleExportBackup}
+          onImportBackup={handleImportBackup}
+          onExitAdmin={() => setMode('customer')}
+          language={language}
+        />
+      )}
+
+      {/* Cart Drawer */}
+      <CartDrawer
+        isOpen={isCartOpen}
+        onClose={() => setIsCartOpen(false)}
+        cart={cart}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveItem={handleRemoveItem}
+        onClearCart={() => setCart([])}
+        shopSettings={shopSettings}
+        language={language}
+        onOrderSubmitted={handleOrderSubmitted}
+      />
+
+      {/* Admin PIN Verification Modal */}
+      <AdminPinModal
+        isOpen={isAdminPinOpen}
+        onClose={() => setIsAdminPinOpen(false)}
+        onSuccess={() => setMode('admin')}
+        correctPin={shopSettings.adminPin || '1234'}
+        language={language}
+      />
+    </div>
+  );
+}
