@@ -12,14 +12,14 @@ const POS_BILLS_KEY = 'kirana_store_pos_bills_v2';
 const UDHAAR_KEY = 'kirana_store_udhaar_v2';
 const SUPPLIERS_KEY = 'kirana_store_suppliers_v2';
 
-// Firebase initialization check
+// Firebase initialization check with user provided config defaults
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyAWk_0-AP8fj5AAJGHtU941AiiHYEPuvpo",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "ashok-kirana-store-efb27.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "ashok-kirana-store-efb27",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "ashok-kirana-store-efb27.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "133504951487",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:133504951487:web:a21c0d51da280cbde9120a"
 };
 
 let db: any = null;
