@@ -48,10 +48,11 @@ export interface ShopSettings {
   upiId: string;
   upiName: string;
   specialOfferBanner: string;
-  freeDeliveryThreshold: number; // e.g. 500
-  cartOfferMinSpend: number; // e.g. 1000
-  cartOfferAmount: number; // e.g. 50
-  deliveryCharge: number; // e.g. 30
+  cartOfferMinAmount: number; // e.g. 1000
+  cartOfferDiscountAmount: number; // e.g. 50
+  freeDeliveryMinAmount: number; // e.g. 2500
+  standardDeliveryFee: number; // e.g. 30
+  minHomeDeliveryOrderAmount: number; // e.g. 150
   maxDeliveryRadiusKm: number; // e.g. 10
   minDeliveryTimeMinutes: number; // e.g. 45
   allowedDeliveryAreas: string[];
@@ -75,7 +76,7 @@ export interface CustomerOrder {
   distanceKm?: number;
   deliveryTimeEstimate?: string;
   timestamp: number;
-  status: 'pending' | 'accepted' | 'completed' | 'cancelled';
+  status: 'pending' | 'accepted' | 'packing' | 'out_for_delivery' | 'completed' | 'cancelled';
   stockDeducted?: boolean;
 }
 

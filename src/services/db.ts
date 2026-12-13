@@ -2,17 +2,15 @@ import { Product, ShopSettings, CustomerOrder, POSBill, UdhaarCustomer, Supplier
 import { initialProducts, initialShopSettings, initialUdhaarCustomers, initialSuppliers } from '../data/initialData';
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, signInAnonymously } from 'firebase/auth';
-import { getFirestore, collection, getDocs, setDoc, doc, deleteDoc, onSnapshot } from 'firebase/firestore';
+import { getFirestore, collection, getDocs, setDoc, doc, deleteDoc, runTransaction, onSnapshot } from 'firebase/firestore';
 
-// Storage keys for LocalStorage fallback
-const PRODUCTS_KEY = 'kirana_store_products_v2';
-const SETTINGS_KEY = 'kirana_store_settings_v2';
-const ORDERS_KEY = 'kirana_store_orders_v2';
-const POS_BILLS_KEY = 'kirana_store_pos_bills_v2';
-const UDHAAR_KEY = 'kirana_store_udhaar_v2';
-const SUPPLIERS_KEY = 'kirana_store_suppliers_v2';
+const PRODUCTS_KEY = 'kirana_store_products_v3';
+const SETTINGS_KEY = 'kirana_store_settings_v3';
+const ORDERS_KEY = 'kirana_store_orders_v3';
+const POS_BILLS_KEY = 'kirana_store_pos_bills_v3';
+const UDHAAR_KEY = 'kirana_store_udhaar_v3';
+const SUPPLIERS_KEY = 'kirana_store_suppliers_v3';
 
-// Firebase initialization check with user provided config defaults
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyAWk_0-AP8fj5AAJGHtU941AiiHYEPuvpo",
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "ashok-kirana-store-efb27.firebaseapp.com",
@@ -173,6 +171,22 @@ export const dbService = {
     }
   },
 
+  cancelPOSBill(billId: string): void {
+    const bills = this.getPOSBills().map(b => b.id === billId ? { ...b, cancelled: true } : b);
+    try {
+      localStorage.setItem(POS_BILLS_KEY, JSON.stringify(bills));
+      window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        const target = bills.find(b => b.id === billId);
+        if (target) {
+          setDoc(doc(db, 'pos_bills', target.id), target).catch(() => {});
+        }
+      }
+    } catch (e) {
+      console.error("Error cancelling POS bill:", e);
+    }
+  },
+
   getUdhaarCustomers(): UdhaarCustomer[] {
     try {
       const data = localStorage.getItem(UDHAAR_KEY);
@@ -227,9 +241,39 @@ export const dbService = {
     }
   },
 
+  // Atomic stock transaction simulation / runner
+  async deductStockAtomic(items: { productId: string; quantity: number }[]): Promise<boolean> {
+    try {
+      const currentProducts = this.getProducts();
+      // Check if sufficient stock exists for all items
+      for (const item of items) {
+        const prod = currentProducts.find(p => p.id === item.productId);
+        if (!prod || prod.stock < item.quantity) {
+          alert(`Insufficient stock for ${prod ? prod.nameEn : item.productId}`);
+          return false;
+        }
+      }
+
+      const updated = currentProducts.map(prod => {
+        const found = items.find(i => i.productId === prod.id);
+        if (found) {
+          const newStock = Math.max(0, Number((prod.stock - found.quantity).toFixed(2)));
+          return { ...prod, stock: newStock, inStock: newStock > 0 };
+        }
+        return prod;
+      });
+
+      this.saveProducts(updated);
+      return true;
+    } catch (e) {
+      console.error("Atomic stock deduction error:", e);
+      return false;
+    }
+  },
+
   exportBackupJson(): string {
     const data = {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       products: this.getProducts(),
       settings: this.getShopSettings(),
@@ -260,7 +304,7 @@ export const dbService = {
         this.saveUdhaarCustomers(parsed.udhaarCustomers);
       }
       if (parsed.suppliers && Array.isArray(parsed.suppliers)) {
-        this.saveSuppliers(parsed.suppliers);
+        localStorage.setItem(SUPPLIERS_KEY, JSON.stringify(parsed.suppliers));
       }
       window.dispatchEvent(new Event('kirana_data_updated'));
       return true;

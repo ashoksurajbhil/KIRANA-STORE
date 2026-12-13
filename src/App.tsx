@@ -167,6 +167,7 @@ export default function App() {
           products={products}
           shopSettings={shopSettings}
           cart={cart}
+          orders={orders}
           onAddToCart={handleAddToCart}
           onUpdateQuantity={handleUpdateQuantity}
           onOpenCart={() => setIsCartOpen(true)}
@@ -182,12 +183,14 @@ export default function App() {
           posBills={posBills}
           udhaarCustomers={udhaarCustomers}
           suppliers={suppliers}
+          isFirebaseActive={dbService.isFirebaseActive()}
           onSaveProduct={handleSaveProduct}
           onDeleteProduct={handleDeleteProduct}
           onSaveSettings={handleSaveSettings}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onAcceptOrderAndDeductStock={handleAcceptOrderAndDeductStock}
           onSavePOSBill={handleSavePOSBill}
+          onCancelPOSBill={(billId) => { dbService.cancelPOSBill(billId); loadData(); }}
           onSaveUdhaarCustomers={handleSaveUdhaarCustomers}
           onSaveSuppliers={handleSaveSuppliers}
           onExportBackup={handleExportBackup}

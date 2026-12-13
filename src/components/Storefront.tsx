@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Search, ShoppingBag, Phone, MapPin, Store, CheckCircle2, AlertTriangle, Sparkles, Percent, ShieldCheck, MessageCircle, Clock, Navigation } from 'lucide-react';
-import { Product, ProductCategory, CartItem, ShopSettings, Language } from '../types';
+import { Search, ShoppingBag, Phone, MapPin, Store, CheckCircle2, AlertTriangle, Sparkles, Percent, ShieldCheck, MessageCircle, Clock, Navigation, Mic, ClipboardList, X } from 'lucide-react';
+import { Product, ProductCategory, CartItem, ShopSettings, Language, CustomerOrder } from '../types';
 
 interface StorefrontProps {
   products: Product[];
   shopSettings: ShopSettings;
   cart: CartItem[];
+  orders: CustomerOrder[];
   onAddToCart: (product: Product, customQty?: number) => void;
   onUpdateQuantity: (productId: string, quantityOrDelta: number, isAbsolute?: boolean) => void;
   onOpenCart: () => void;
@@ -25,10 +26,35 @@ const CATEGORIES: { labelHi: string; labelEn: string; value: ProductCategory | '
   { labelHi: 'खुला सामान', labelEn: 'Loose Items', value: 'खुला सामान (Loose Items)' }
 ];
 
+// Phonetic Hinglish alias map
+const HINGLISH_ALIASES: Record<string, string[]> = {
+  'aata': ['aata', 'atta', 'आटा', 'flour', 'chakki'],
+  'atta': ['aata', 'atta', 'आटा', 'flour', 'chakki'],
+  'chini': ['chini', 'sugar', 'चीनी', 'shakkar', 'सक्कर'],
+  'sugar': ['chini', 'sugar', 'चीनी', 'shakkar', 'सक्कर'],
+  'shakkar': ['chini', 'sugar', 'चीनी', 'shakkar', 'सक्कर'],
+  'tel': ['tel', 'oil', 'तेल', 'sunflower', 'mustard'],
+  'oil': ['tel', 'oil', 'तेल', 'sunflower', 'mustard'],
+  'dal': ['dal', 'daal', 'दाल', 'toor', 'moong', 'chana'],
+  'daal': ['dal', 'daal', 'दाल', 'toor', 'moong', 'chana'],
+  'sabun': ['sabun', 'soap', 'साबुन', 'detergent', 'surf'],
+  'soap': ['sabun', 'soap', 'साबुन', 'detergent', 'surf'],
+  'namak': ['namak', 'salt', 'नमक'],
+  'salt': ['namak', 'salt', 'नमक'],
+  'chawal': ['chawal', 'rice', 'चावल'],
+  'rice': ['chawal', 'rice', 'चावल'],
+  'doodh': ['doodh', 'milk', 'दूध', 'taaza'],
+  'milk': ['doodh', 'milk', 'दूध', 'taaza'],
+  'chai': ['chai', 'tea', 'चाय', 'red label', 'brooke bond'],
+  'tea': ['chai', 'tea', 'चाय', 'red label', 'brooke bond'],
+  'biscuit': ['biscuit', 'biscuits', 'पारले', 'parle', 'बिस्कुट']
+};
+
 export const Storefront: React.FC<StorefrontProps> = ({
   products,
   shopSettings,
   cart,
+  orders,
   onAddToCart,
   onUpdateQuantity,
   onOpenCart,
@@ -39,21 +65,66 @@ export const Storefront: React.FC<StorefrontProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory | 'ALL'>('ALL');
   const [onlyDiscounted, setOnlyDiscounted] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(30); // Pagination in batches of 30
+  const [trackPhone, setTrackPhone] = useState('');
+  const [isTrackerOpen, setIsTrackerOpen] = useState(false);
+
+  // Phonetic matching filter
+  const queryLower = searchQuery.toLowerCase().trim();
+  const searchKeywords = queryLower.split(' ').filter(Boolean);
+  const expandedKeywords = new Set<string>();
+  searchKeywords.forEach(kw => {
+    expandedKeywords.add(kw);
+    if (HINGLISH_ALIASES[kw]) {
+      HINGLISH_ALIASES[kw].forEach(alias => expandedKeywords.add(alias));
+    }
+  });
 
   const filteredProducts = products.filter(p => {
-    const matchesSearch = 
-      p.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.nameHi.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.barcode.toLowerCase().includes(searchQuery.toLowerCase());
-    
+    const textTarget = `${p.nameEn} ${p.nameHi} ${p.category} ${p.barcode}`.toLowerCase();
+    const matchesSearch = searchKeywords.length === 0 || Array.from(expandedKeywords).some(kw => textTarget.includes(kw));
     const matchesCategory = selectedCategory === 'ALL' || p.category === selectedCategory;
     const matchesDiscount = !onlyDiscounted || p.isDiscounted || (p.mrp > p.sellingPrice);
 
     return matchesSearch && matchesCategory && matchesDiscount;
   });
 
+  const paginatedProducts = filteredProducts.slice(0, visibleCount);
+
+  // Voice Search via Web Speech API
+  const handleVoiceSearch = () => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert(language === 'hi' ? 'वेब स्पीच इस ब्राउज़र में समर्थित नहीं है।' : 'Web Speech API is not supported in this browser.');
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      setIsListening(true);
+      recognition.onresult = (event: any) => {
+        const speechText = event.results[0][0].transcript;
+        setSearchQuery(speechText);
+        setIsListening(false);
+      };
+      recognition.onerror = () => setIsListening(false);
+      recognition.onend = () => setIsListening(false);
+      recognition.start();
+    } catch {
+      setIsListening(false);
+    }
+  };
+
   const totalCartItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalCartAmount = cart.reduce((sum, item) => sum + Math.round(item.product.sellingPrice * item.quantity * 100) / 100, 0);
+
+  // Filter orders by trackPhone
+  const customerOrders = orders.filter(o => o.customerPhone && trackPhone && o.customerPhone.includes(trackPhone.trim()));
 
   return (
     <div className="min-h-screen bg-gray-50 pb-28">
@@ -77,23 +148,20 @@ export const Storefront: React.FC<StorefrontProps> = ({
               </div>
               <p className="text-[11px] text-emerald-100 flex items-center gap-1 mt-0.5 opacity-90">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate max-w-[240px] sm:max-w-md">{shopSettings.address}</span>
+                <span className="truncate max-w-[220px] sm:max-w-md">{shopSettings.address}</span>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* WhatsApp Quick Call */}
-            <a
-              href={`https://wa.me/91${shopSettings.phone || '9660340934'}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-2 bg-emerald-800 hover:bg-emerald-900 border border-emerald-500/50 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm text-emerald-100"
-              title="Call / WhatsApp"
+            {/* My Orders Live Tracker Button */}
+            <button
+              onClick={() => setIsTrackerOpen(true)}
+              className="px-2.5 py-1.5 bg-emerald-800 hover:bg-emerald-900 border border-emerald-500/50 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm text-emerald-100"
             >
-              <MessageCircle className="w-4 h-4 text-emerald-300" />
-              <span className="hidden sm:inline">WhatsApp</span>
-            </a>
+              <ClipboardList className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{language === 'hi' ? 'मेरे ऑर्डर' : 'My Orders'}</span>
+            </button>
             {/* Language Toggle */}
             <button
               onClick={onToggleLanguage}
@@ -124,7 +192,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
             {language === 'hi' ? 'न्यूनतम समय: 45–60 मिनट' : 'Min Time: 45-60 Mins'}
           </span>
           <span className="flex items-center gap-1 text-emerald-200">
-            🚚 {language === 'hi' ? '₹500+ पर फ्री डिलीवरी' : 'Free Delivery ₹500+'}
+            🚚 {language === 'hi' ? `₹${shopSettings.freeDeliveryMinAmount || 2500}+ पर फ्री डिलीवरी` : `Free Delivery ₹${shopSettings.freeDeliveryMinAmount || 2500}+`}
           </span>
         </div>
 
@@ -137,17 +205,24 @@ export const Storefront: React.FC<StorefrontProps> = ({
         )}
       </header>
 
-      {/* Search & Filters Bar */}
+      {/* Search & Voice Search Bar */}
       <div className="max-w-4xl mx-auto px-4 pt-4 space-y-3">
-        <div className="relative">
+        <div className="relative flex items-center">
           <Search className="w-5 h-5 text-gray-400 absolute left-3.5 top-3.5" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={language === 'hi' ? 'आइटम खोजें जैसे आटा, दाल, तेल, चीनी...' : 'Search items like Atta, Dal, Oil, Salt...'}
-            className="w-full bg-white border border-gray-200 rounded-2xl pl-11 pr-4 py-3 text-sm shadow-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            placeholder={language === 'hi' ? 'आइटम खोजें (जैसे: Aata, Dal, Tel, चीनी)...' : 'Search item (e.g. Atta, Dal, Oil)...'}
+            className="w-full bg-white border border-gray-200 rounded-2xl pl-11 pr-12 py-3 text-sm shadow-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
           />
+          <button
+            onClick={handleVoiceSearch}
+            className={`absolute right-3 p-2 rounded-xl transition ${isListening ? 'bg-red-500 text-white animate-pulse' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'}`}
+            title="Voice Search"
+          >
+            <Mic className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Category Pills & Discount Toggle */}
@@ -183,7 +258,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
           </span>
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {paginatedProducts.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-2xl border border-gray-200 shadow-2xs p-8">
             <div className="text-4xl mb-2">🔍</div>
             <h3 className="font-bold text-gray-800 text-base">
@@ -195,7 +270,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-            {filteredProducts.map(product => {
+            {paginatedProducts.map(product => {
               const cartItem = cart.find(i => i.product.id === product.id);
               const discountPercent = product.mrp > product.sellingPrice 
                 ? Math.round(((product.mrp - product.sellingPrice) / product.mrp) * 100) 
@@ -326,6 +401,18 @@ export const Storefront: React.FC<StorefrontProps> = ({
             })}
           </div>
         )}
+
+        {/* Load More Pagination Button */}
+        {visibleCount < filteredProducts.length && (
+          <div className="text-center pt-6">
+            <button
+              onClick={() => setVisibleCount(v => v + 30)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-xl text-xs transition shadow-md"
+            >
+              {language === 'hi' ? 'और अधिक देखें (Load More)' : 'Load More Products'}
+            </button>
+          </div>
+        )}
       </main>
 
       {/* Floating Cart Bar (Bottom) */}
@@ -353,6 +440,78 @@ export const Storefront: React.FC<StorefrontProps> = ({
               <ShoppingBag className="w-4 h-4" />
             </div>
           </button>
+        </div>
+      )}
+
+      {/* Customer Live Order Tracker Modal ("मेरे ऑर्डर") */}
+      {isTrackerOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div className="flex items-center gap-2">
+                <ClipboardList className="w-5 h-5 text-emerald-600" />
+                <h3 className="font-bold text-base text-gray-900">
+                  {language === 'hi' ? 'मेरे ऑर्डर (Live Order Tracker)' : 'My Orders Live Tracker'}
+                </h3>
+              </div>
+              <button onClick={() => setIsTrackerOpen(false)} className="p-1 rounded-full hover:bg-gray-100">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  {language === 'hi' ? 'अपना मोबाइल नंबर दर्ज करें (Enter Phone)' : 'Enter Your Mobile Number'}
+                </label>
+                <input
+                  type="tel"
+                  value={trackPhone}
+                  onChange={(e) => setTrackPhone(e.target.value)}
+                  placeholder="9876543210"
+                  className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm font-bold"
+                />
+              </div>
+
+              {trackPhone.trim().length >= 4 ? (
+                customerOrders.length === 0 ? (
+                  <p className="text-center text-gray-400 text-xs py-8">
+                    {language === 'hi' ? 'इस नंबर से कोई आर्डर नहीं मिला है।' : 'No orders found for this phone number.'}
+                  </p>
+                ) : (
+                  <div className="space-y-3 pt-2">
+                    {customerOrders.map(ord => (
+                      <div key={ord.id} className="bg-gray-50 border border-gray-200 p-4 rounded-2xl space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-emerald-700 text-sm">#{ord.id}</span>
+                          <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase ${
+                            ord.status === 'completed' ? 'bg-emerald-100 text-emerald-800' :
+                            ord.status === 'out_for_delivery' ? 'bg-purple-100 text-purple-800 animate-pulse' :
+                            ord.status === 'packing' ? 'bg-blue-100 text-blue-800' :
+                            ord.status === 'accepted' ? 'bg-teal-100 text-teal-800' :
+                            'bg-amber-100 text-amber-800'
+                          }`}>
+                            {ord.status.replace('_', ' ')}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-600">
+                          {ord.items.map(i => `${i.nameEn} (${i.quantity} ${i.unit})`).join(', ')}
+                        </p>
+                        <div className="flex items-center justify-between text-xs font-bold text-gray-900 pt-1 border-t border-gray-200">
+                          <span>Final Amount: ₹{ord.finalAmount}</span>
+                          <span className="text-[11px] text-emerald-700">⏱️ {ord.deliveryTimeEstimate || '45-60 Mins'}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <p className="text-center text-gray-400 text-xs py-6">
+                  {language === 'hi' ? 'अपने ऑर्डर ट्रैक करने के लिए ऊपर अपना फोन नंबर टाइप करें।' : 'Type your phone number above to track your orders.'}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

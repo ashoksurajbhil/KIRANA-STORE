@@ -44,17 +44,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const totalSelling = cart.reduce((sum, item) => sum + Math.round(item.product.sellingPrice * item.quantity * 100) / 100, 0);
   const totalSavings = Math.max(0, Math.round((totalMrp - totalSelling) * 100) / 100);
 
-  const isCartOfferEligible = totalSelling >= (shopSettings.cartOfferMinSpend || 1000);
-  const cartOfferDiscount = isCartOfferEligible ? (shopSettings.cartOfferAmount || 50) : 0;
+  // Smart Cart Offer Rule (£1,000+ -> ₹50 off)
+  const cartMinAmt = shopSettings.cartOfferMinAmount || 1000;
+  const cartDiscAmt = shopSettings.cartOfferDiscountAmount || 50;
+  const isCartOfferEligible = totalSelling >= cartMinAmt;
+  const cartOfferDiscount = isCartOfferEligible ? cartDiscAmt : 0;
+  const cartOfferRemaining = Math.max(0, cartMinAmt - totalSelling);
 
-  const isFreeDelivery = deliveryType === 'store_pickup' || totalSelling >= (shopSettings.freeDeliveryThreshold || 500);
-  const deliveryCharge = isFreeDelivery ? 0 : (shopSettings.deliveryCharge || 30);
+  // Free Delivery Rule (FREE on orders above ₹2,500, else standardDeliveryFee e.g. ₹30)
+  const freeDelMinAmt = shopSettings.freeDeliveryMinAmount || 2500;
+  const stdDelFee = shopSettings.standardDeliveryFee || 30;
+  const isFreeDelivery = deliveryType === 'store_pickup' || totalSelling >= freeDelMinAmt;
+  const deliveryCharge = isFreeDelivery ? 0 : stdDelFee;
+  const freeDelRemaining = Math.max(0, freeDelMinAmt - totalSelling);
 
   const finalPayable = Math.max(0, Math.round((totalSelling - cartOfferDiscount + deliveryCharge) * 100) / 100);
 
   // Haversine distance formula
   const calculateHaversineDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-    const R = 6371; // Radius of the earth in km
+    const R = 6371; // Radius in km
     const dLat = (lat2 - lat1) * (Math.PI / 180);
     const dLon = (lon2 - lon1) * (Math.PI / 180);
     const a =
@@ -62,12 +70,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
       Math.sin(dLon / 2) * Math.sin(dLon / 2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c; // Distance in km
+    return R * c;
   };
 
   const handleCheckGpsDistance = () => {
     if (!navigator.geolocation) {
-      setGpsError('Geolocation is not supported by your browser');
+      setGpsError('Geolocation is not supported');
       return;
     }
 
@@ -95,7 +103,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           );
         }
       },
-      (error) => {
+      () => {
         setGpsChecking(false);
         setGpsError(language === 'hi' ? 'GPS लोकेशन प्राप्त करने में विफल। कृपया पता दर्ज करें।' : 'Could not retrieve GPS location. Please enter address manually.');
       },
@@ -156,9 +164,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 📦 *${language === 'hi' ? 'ऑर्डर आइटम' : 'Ordered Items'}:*
 ${itemsListText}
 -----------------------------------
-💰 *Subtotal:* ₹{totalSelling}
+💰 *Subtotal:* ₹${totalSelling}
 ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\n` : ''}
-🛵 *Delivery Charge:* ${deliveryCharge === 0 ? 'FREE (₹500+)' : `₹${deliveryCharge}`}
+🛵 *Delivery Charge:* ${deliveryCharge === 0 ? 'FREE (₹2500+)' : `₹${deliveryCharge}`}
 ✨ *${language === 'hi' ? 'अंतिम राशि' : 'Final Payable'}:* *₹{finalPayable}*
 -----------------------------------
 🙏 धन्यवाद! Please confirm order.`;
@@ -335,29 +343,55 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
           {/* Checkout & WhatsApp Form */}
           {cart.length > 0 && (
             <div className="bg-gray-50 border-t border-gray-200 p-4 space-y-3">
-              {/* Bill summary */}
-              <div className="bg-white p-3 rounded-xl border border-gray-200 space-y-1.5 text-xs">
-                <div className="flex justify-between text-gray-600">
-                  <span>{language === 'hi' ? 'आइटम कुल (Subtotal):' : 'Items Subtotal:'}</span>
-                  <span>₹{totalSelling}</span>
-                </div>
-                {cartOfferDiscount > 0 ? (
-                  <div className="flex justify-between text-emerald-700 font-bold">
-                    <span>{language === 'hi' ? 'कार्ट ऑफर छूट (Cart Offer):' : 'Cart Offer Discount:'}</span>
-                    <span>- ₹{cartOfferDiscount}</span>
+              {/* Smart Cart Nudges & Bill summary */}
+              <div className="space-y-2">
+                {/* ₹50 Discount Progress Nudge */}
+                {isCartOfferEligible ? (
+                  <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 p-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                    <span className="text-base">🎉</span>
+                    <span>₹{cartMinAmt}+ ऑर्डर पर ₹{cartDiscAmt} विशेष छूट लागू!</span>
                   </div>
                 ) : (
-                  <div className="text-[10px] text-amber-700 bg-amber-50 p-1.5 rounded">
-                    💡 ₹{shopSettings.cartOfferMinSpend || 1000} से ऊपर की खरीद पर ₹{shopSettings.cartOfferAmount || 50} की अतिरिक्त छूट!
+                  <div className="bg-amber-50 border border-amber-300 text-amber-900 p-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+                    <span className="text-base">💡</span>
+                    <span>₹{cartOfferRemaining} का सामान और जोड़ें और ₹{cartDiscAmt} की छूट पाएं!</span>
                   </div>
                 )}
-                <div className="flex justify-between text-gray-600">
-                  <span>{language === 'hi' ? 'डिलीवरी चार्ज (₹500+ फ्री):' : 'Delivery Charge:'}</span>
-                  <span>{deliveryCharge === 0 ? <strong className="text-emerald-600">FREE (₹500+)</strong> : `₹${deliveryCharge}`}</span>
-                </div>
-                <div className="flex justify-between text-sm font-extrabold text-gray-900 pt-1.5 border-t border-gray-100">
-                  <span>{language === 'hi' ? 'अंतिम राशि (Final Payable):' : 'Final Payable:'}</span>
-                  <span className="text-emerald-600 text-base">₹{finalPayable}</span>
+
+                {/* ₹2,500 Free Delivery Progress Nudge */}
+                {deliveryType === 'home_delivery' && (
+                  isFreeDelivery ? (
+                    <div className="bg-blue-50 border border-blue-300 text-blue-900 p-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                      <span className="text-base">🛵</span>
+                      <span>₹{freeDelMinAmt}+ ऑर्डर पर फ्री होम डिलीवरी लागू!</span>
+                    </div>
+                  ) : (
+                    <div className="bg-amber-50 border border-amber-300 text-amber-900 p-2.5 rounded-xl text-xs font-semibold flex items-center gap-2">
+                      <span className="text-base">💡</span>
+                      <span>₹{freeDelRemaining} का सामान और जोड़ें और फ्री होम डिलीवरी पाएं!</span>
+                    </div>
+                  )
+                )}
+
+                <div className="bg-white p-3 rounded-xl border border-gray-200 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-gray-600">
+                    <span>{language === 'hi' ? 'आइटम कुल (Subtotal):' : 'Items Subtotal:'}</span>
+                    <span>₹{totalSelling}</span>
+                  </div>
+                  {cartOfferDiscount > 0 && (
+                    <div className="flex justify-between text-emerald-700 font-bold">
+                      <span>{language === 'hi' ? 'कार्ट ऑफर छूट (Cart Offer):' : 'Cart Offer Discount:'}</span>
+                      <span>- ₹{cartOfferDiscount}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-gray-600">
+                    <span>{language === 'hi' ? `डिलीवरी चार्ज (₹${freeDelMinAmt}+ फ्री):` : 'Delivery Charge:'}</span>
+                    <span>{deliveryCharge === 0 ? <strong className="text-emerald-600">FREE (₹{freeDelMinAmt}+)</strong> : `₹${deliveryCharge}`}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-extrabold text-gray-900 pt-1.5 border-t border-gray-100">
+                    <span>{language === 'hi' ? 'अंतिम राशि (Final Payable):' : 'Final Payable:'}</span>
+                    <span className="text-emerald-600 text-base">₹{finalPayable}</span>
+                  </div>
                 </div>
               </div>
 
