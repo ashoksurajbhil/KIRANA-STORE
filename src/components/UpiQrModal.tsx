@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, QrCode, Smartphone, CheckCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, QrCode, Smartphone, CheckCircle, Copy, Check } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ShopSettings, Language } from '../types';
 
@@ -9,7 +9,8 @@ interface UpiQrModalProps {
   totalAmount: number;
   shopSettings: ShopSettings;
   language: Language;
-  onConfirmPaid?: () => void;
+  onConfirmPaid?: (utrNumber?: string) => void;
+  showUtrInput?: boolean;
 }
 
 export const UpiQrModal: React.FC<UpiQrModalProps> = ({
@@ -18,17 +19,27 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
   totalAmount,
   shopSettings,
   language,
-  onConfirmPaid
+  onConfirmPaid,
+  showUtrInput = true
 }) => {
+  const [copied, setCopied] = useState(false);
+  const [utrNumber, setUtrNumber] = useState('');
+
   if (!isOpen) return null;
 
-  const upiId = shopSettings.upiId || 'balajikirana@paytm';
-  const upiName = shopSettings.upiName || shopSettings.shopNameEn;
+  const upiId = shopSettings.upiId || 'Ashoksurajbhil15@ybl';
+  const upiName = shopSettings.upiName || 'Ashok Kirana Store';
   const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${totalAmount}&cu=INR`;
+
+  const handleCopyUpi = () => {
+    navigator.clipboard.writeText(upiId);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-      <div className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl p-6 text-center space-y-5">
+      <div className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl p-6 text-center space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between border-b border-gray-100 pb-3">
           <div className="flex items-center gap-2">
             <QrCode className="w-5 h-5 text-emerald-600" />
@@ -42,35 +53,63 @@ export const UpiQrModal: React.FC<UpiQrModalProps> = ({
         </div>
 
         <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl flex flex-col items-center justify-center shadow-inner">
-          <div className="bg-white p-3 rounded-2xl shadow-md mb-3">
-            <QRCodeSVG value={upiUrl} size={180} level="H" includeMargin={true} />
+          <div className="bg-white p-3 rounded-2xl shadow-md mb-2">
+            <QRCodeSVG value={upiUrl} size={170} level="H" includeMargin={true} />
           </div>
           <p className="font-bold text-xl text-emerald-900">₹{totalAmount}</p>
-          <p className="text-xs text-emerald-700 font-medium mt-0.5">
-            {shopSettings.upiName} ({shopSettings.upiId})
-          </p>
+          <div className="flex items-center gap-2 mt-1 bg-white px-3 py-1 rounded-full border border-emerald-300 shadow-2xs">
+            <span className="text-xs text-emerald-800 font-mono font-bold">{upiId}</span>
+            <button
+              onClick={handleCopyUpi}
+              className="text-emerald-600 hover:text-emerald-800 p-1 transition"
+              title="Copy UPI ID"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+          {copied && (
+            <span className="text-[10px] text-emerald-700 font-bold mt-1">
+              {language === 'hi' ? 'UPI आईडी कॉपी हो गई!' : 'UPI ID Copied!'}
+            </span>
+          )}
         </div>
 
-        <div className="space-y-2">
+        {showUtrInput && (
+          <div className="text-left space-y-1">
+            <label className="block text-xs font-bold text-gray-700">
+              {language === 'hi' ? '12-अंकों का UPI UTR / ट्रांजैक्शन नंबर (वैकल्पिक)' : '12-digit UPI UTR / Transaction No. (Optional)'}
+            </label>
+            <input
+              type="text"
+              maxLength={16}
+              value={utrNumber}
+              onChange={(e) => setUtrNumber(e.target.value)}
+              placeholder="e.g. 412345678901"
+              className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs font-mono"
+            />
+          </div>
+        )}
+
+        <div className="space-y-2 pt-2">
           <a
             href={upiUrl}
             className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition text-sm"
           >
             <Smartphone className="w-4 h-4" />
-            {language === 'hi' ? 'PhonePe / GPay / Paytm ऐप खोलें' : 'Open UPI App (PhonePe/GPay)'}
+            {language === 'hi' ? `₹${totalAmount} UPI ऐप से भुगतान करें` : `Pay ₹${totalAmount} via UPI App`}
           </a>
 
           {onConfirmPaid && (
             <button
               type="button"
               onClick={() => {
-                onConfirmPaid();
+                onConfirmPaid(utrNumber.trim());
                 onClose();
               }}
-              className="w-full bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold py-2.5 px-4 rounded-2xl flex items-center justify-center gap-1.5 transition text-sm"
+              className="w-full bg-gray-900 hover:bg-black text-white font-bold py-2.5 px-4 rounded-2xl flex items-center justify-center gap-1.5 transition text-xs shadow-md"
             >
-              <CheckCircle className="w-4 h-4 text-emerald-600" />
-              {language === 'hi' ? 'भुगतान पूर्ण हो गया (Confirm Paid)' : 'Confirm UPI Paid'}
+              <CheckCircle className="w-4 h-4 text-emerald-400" />
+              {language === 'hi' ? 'भुगतान सत्यापित करें और आर्डर भेजें' : 'Verify & Send Order'}
             </button>
           )}
         </div>

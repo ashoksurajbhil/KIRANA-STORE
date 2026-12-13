@@ -42,21 +42,24 @@ export default function App() {
     };
   }, []);
 
-  const handleAddToCart = (product: Product) => {
+  const handleAddToCart = (product: Product, customQty?: number) => {
+    const qtyToAdd = customQty !== undefined ? customQty : (['kg', 'liter'].includes(product.unit) ? 1 : 1);
+
     setCart(prev => {
       const existing = prev.find(i => i.product.id === product.id);
       if (existing) {
-        return prev.map(i => i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i);
+        const newQty = customQty !== undefined ? customQty : Math.round((existing.quantity + 1) * 100) / 100;
+        return prev.map(i => i.product.id === product.id ? { ...i, quantity: newQty } : i);
       }
-      return [...prev, { product, quantity: 1 }];
+      return [...prev, { product, quantity: qtyToAdd }];
     });
   };
 
-  const handleUpdateQuantity = (productId: string, delta: number) => {
+  const handleUpdateQuantity = (productId: string, quantityOrDelta: number, isAbsolute = false) => {
     setCart(prev => {
       return prev.map(item => {
         if (item.product.id === productId) {
-          const newQty = item.quantity + delta;
+          const newQty = isAbsolute ? quantityOrDelta : Math.round((item.quantity + quantityOrDelta) * 100) / 100;
           return newQty > 0 ? { ...item, quantity: newQty } : null;
         }
         return item;
@@ -93,6 +96,35 @@ export default function App() {
 
   const handleUpdateOrderStatus = (orderId: string, status: CustomerOrder['status']) => {
     dbService.updateOrderStatus(orderId, status);
+    loadData();
+  };
+
+  const handleAcceptOrderAndDeductStock = (orderId: string) => {
+    const currentOrders = dbService.getOrders();
+    const targetOrder = currentOrders.find(o => o.id === orderId);
+    if (!targetOrder || targetOrder.stockDeducted) {
+      dbService.updateOrderStatus(orderId, 'accepted');
+      loadData();
+      return;
+    }
+
+    // Deduct stock accurately
+    const currentProducts = dbService.getProducts();
+    const updatedProducts = currentProducts.map(prod => {
+      const orderedItem = targetOrder.items.find(i => i.productId === prod.id);
+      if (orderedItem) {
+        const newStock = Math.max(0, Number((prod.stock - orderedItem.quantity).toFixed(2)));
+        return {
+          ...prod,
+          stock: newStock,
+          inStock: newStock > 0
+        };
+      }
+      return prod;
+    });
+
+    dbService.saveProducts(updatedProducts);
+    dbService.updateOrderStatus(orderId, 'accepted');
     loadData();
   };
 
@@ -154,6 +186,7 @@ export default function App() {
           onDeleteProduct={handleDeleteProduct}
           onSaveSettings={handleSaveSettings}
           onUpdateOrderStatus={handleUpdateOrderStatus}
+          onAcceptOrderAndDeductStock={handleAcceptOrderAndDeductStock}
           onSavePOSBill={handleSavePOSBill}
           onSaveUdhaarCustomers={handleSaveUdhaarCustomers}
           onSaveSuppliers={handleSaveSuppliers}

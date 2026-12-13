@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShoppingBag, Trash2, Plus, Minus, Send, MapPin, Phone, User, Store, QrCode, Smartphone } from 'lucide-react';
+import { X, ShoppingBag, Trash2, Plus, Minus, Send, MapPin, Phone, User, Store, Smartphone } from 'lucide-react';
 import { CartItem, ShopSettings, Language } from '../types';
 import { UpiQrModal } from './UpiQrModal';
 
@@ -7,7 +7,7 @@ interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   cart: CartItem[];
-  onUpdateQuantity: (productId: string, delta: number) => void;
+  onUpdateQuantity: (productId: string, quantityOrDelta: number, isAbsolute?: boolean) => void;
   onRemoveItem: (productId: string) => void;
   onClearCart: () => void;
   shopSettings: ShopSettings;
@@ -32,12 +32,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [deliveryType, setDeliveryType] = useState<'home_delivery' | 'store_pickup'>('home_delivery');
   const [paymentChoice, setPaymentChoice] = useState<'upi' | 'cod'>('cod');
   const [isUpiModalOpen, setIsUpiModalOpen] = useState(false);
+  const [capturedUtr, setCapturedUtr] = useState('');
 
   if (!isOpen) return null;
 
-  const totalMrp = cart.reduce((sum, item) => sum + (item.product.mrp * item.quantity), 0);
-  const totalSelling = cart.reduce((sum, item) => sum + (item.product.sellingPrice * item.quantity), 0);
-  const totalSavings = Math.max(0, totalMrp - totalSelling);
+  const totalMrp = cart.reduce((sum, item) => sum + Math.round(item.product.mrp * item.quantity * 100) / 100, 0);
+  const totalSelling = cart.reduce((sum, item) => sum + Math.round(item.product.sellingPrice * item.quantity * 100) / 100, 0);
+  const totalSavings = Math.max(0, Math.round((totalMrp - totalSelling) * 100) / 100);
 
   const isCartOfferEligible = totalSelling >= (shopSettings.cartOfferMinSpend || 1000);
   const cartOfferDiscount = isCartOfferEligible ? (shopSettings.cartOfferAmount || 50) : 0;
@@ -45,10 +46,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const isFreeDelivery = deliveryType === 'store_pickup' || totalSelling >= (shopSettings.freeDeliveryThreshold || 500);
   const deliveryCharge = isFreeDelivery ? 0 : (shopSettings.deliveryCharge || 30);
 
-  const finalPayable = Math.max(0, totalSelling - cartOfferDiscount + deliveryCharge);
+  const finalPayable = Math.max(0, Math.round((totalSelling - cartOfferDiscount + deliveryCharge) * 100) / 100);
 
-  const handleOrderSubmit = (confirmedPaymentMethod?: 'upi' | 'cod') => {
+  const handleOrderSubmit = (confirmedPaymentMethod?: 'upi' | 'cod', utr?: string) => {
     const method = confirmedPaymentMethod || paymentChoice;
+    const utrNo = utr !== undefined ? utr : capturedUtr;
+
     if (!customerName.trim() || !customerPhone.trim()) {
       alert(language === 'hi' ? 'कृपया अपना नाम और फोन नंबर दर्ज करें।' : 'Please enter your Name and Phone Number.');
       return;
@@ -62,16 +65,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     const orderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
     const itemsListText = cart.map((item, idx) => {
       const name = language === 'hi' ? item.product.nameHi : item.product.nameEn;
-      return `${idx + 1}. ${name} - ${item.quantity} ${item.product.unit} @ ₹${item.product.sellingPrice} = ₹${item.product.sellingPrice * item.quantity}`;
+      const lineTotal = Math.round(item.product.sellingPrice * item.quantity * 100) / 100;
+      return `${idx + 1}. ${name} - ${item.quantity} ${item.product.unit} @ ₹${item.product.sellingPrice} = ₹${lineTotal}`;
     }).join('\n');
 
     const deliveryText = deliveryType === 'home_delivery' 
       ? (language === 'hi' ? 'घर पर डिलीवरी (Home Delivery)' : 'Home Delivery')
       : (language === 'hi' ? 'स्टोर से पिकअप (Store Pickup)' : 'Store Pickup');
 
-    const paymentText = method === 'upi' ? `UPI Paid to ${shopSettings.upiId || 'Ashoksurajbhil15@ybl'}` : 'Cash on Delivery (नकद)';
+    const paymentText = method === 'upi' 
+      ? `UPI Paid to ${shopSettings.upiId || 'Ashoksurajbhil15@ybl'} ${utrNo ? `(UTR: ${utrNo})` : ''}` 
+      : 'Cash on Delivery (नकद)';
 
-    const message = `🛒 *${language === 'hi' ? 'अशोक किराना स्टोर - नया ऑर्डर' : 'Ashok Kirana Store - New Order'}* #${orderId}
+    const message = `🛒 *अशोक किराना स्टोर - नया ऑर्डर* #${orderId}
 -----------------------------------
 👤 *${language === 'hi' ? 'ग्राहक' : 'Customer'}:* ${customerName}
 📞 *${language === 'hi' ? 'फ़ोन' : 'Phone'}:* ${customerPhone}
@@ -93,6 +99,7 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
     const waNumber = shopSettings.whatsappNumber || '919660340934';
     const whatsappUrl = `https://wa.me/${waNumber}?text=${encodedMessage}`;
 
+    // CRITICAL BUG FIX 1: Save order to DB BEFORE opening WhatsApp
     const orderRecord = {
       id: orderId,
       items: cart.map(i => ({
@@ -113,8 +120,10 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
       address,
       deliveryType,
       paymentChoice: method,
+      utrNumber: utrNo || undefined,
       timestamp: Date.now(),
-      status: 'pending' as const
+      status: 'pending' as const,
+      stockDeducted: false
     };
 
     onOrderSubmitted(orderRecord);
@@ -172,44 +181,78 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                 </p>
               </div>
             ) : (
-              cart.map((item) => (
-                <div key={item.product.id} className="bg-gray-50 border border-gray-200 rounded-2xl p-3 flex items-center justify-between gap-3 shadow-xs">
-                  <img src={item.product.image} alt="" className="w-14 h-14 object-cover rounded-xl shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <h4 className="font-bold text-sm text-gray-800 truncate">
-                      {language === 'hi' ? item.product.nameHi : item.product.nameEn}
-                    </h4>
-                    <div className="text-xs text-emerald-700 font-bold flex items-center gap-2 mt-0.5">
-                      <span>₹{item.product.sellingPrice} / {item.product.unit}</span>
-                      {item.product.mrp > item.product.sellingPrice && (
-                        <span className="text-gray-400 line-through">₹{item.product.mrp}</span>
+              cart.map((item) => {
+                const isLooseItem = ['kg', 'g', 'liter', 'ml'].includes(item.product.unit);
+                const lineTotal = Math.round(item.product.sellingPrice * item.quantity * 100) / 100;
+
+                return (
+                  <div key={item.product.id} className="bg-gray-50 border border-gray-200 rounded-2xl p-3 flex flex-col gap-2 shadow-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <img src={item.product.image} alt="" className="w-12 h-12 object-cover rounded-xl shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <h4 className="font-bold text-xs text-gray-800 truncate">
+                          {language === 'hi' ? item.product.nameHi : item.product.nameEn}
+                        </h4>
+                        <div className="text-xs text-emerald-700 font-bold flex items-center gap-2 mt-0.5">
+                          <span>₹{item.product.sellingPrice} / {item.product.unit}</span>
+                          <span className="text-gray-900 font-extrabold">= ₹{lineTotal}</span>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => onRemoveItem(item.product.id)}
+                        className="p-1 text-red-500 hover:bg-red-50 rounded-lg transition"
+                        title="Remove"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Quantity or Weight Selector Pills for Loose Items */}
+                    <div className="flex items-center justify-between pt-1 border-t border-gray-200/60">
+                      {isLooseItem ? (
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                          <span className="text-[10px] text-gray-500 font-bold">Weight:</span>
+                          {[
+                            { label: '250g', val: 0.25 },
+                            { label: '500g', val: 0.5 },
+                            { label: '1kg', val: 1 },
+                            { label: '2kg', val: 2 }
+                          ].map(pill => (
+                            <button
+                              key={pill.label}
+                              type="button"
+                              onClick={() => onUpdateQuantity(item.product.id, pill.val, true)}
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition ${item.quantity === pill.val ? 'bg-emerald-600 text-white' : 'bg-white border text-gray-700'}`}
+                            >
+                              {pill.label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-500">Qty: {item.quantity} {item.product.unit}</span>
+                      )}
+
+                      {!isLooseItem && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => onUpdateQuantity(item.product.id, -1)}
+                            className="w-6 h-6 bg-white border border-gray-300 rounded-lg flex items-center justify-center text-gray-700 hover:bg-gray-100 font-bold text-xs"
+                          >
+                            -
+                          </button>
+                          <span className="w-5 text-center text-xs font-bold text-gray-800">{item.quantity}</span>
+                          <button
+                            onClick={() => onUpdateQuantity(item.product.id, 1)}
+                            className="w-6 h-6 bg-emerald-600 text-white rounded-lg flex items-center justify-center hover:bg-emerald-700 font-bold text-xs"
+                          >
+                            +
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      onClick={() => onUpdateQuantity(item.product.id, -1)}
-                      className="w-7 h-7 bg-white border border-gray-300 rounded-lg flex items-center justify-center text-gray-700 hover:bg-gray-100 transition shadow-2xs"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="w-6 text-center text-sm font-bold text-gray-800">{item.quantity}</span>
-                    <button
-                      onClick={() => onUpdateQuantity(item.product.id, 1)}
-                      className="w-7 h-7 bg-emerald-600 text-white rounded-lg flex items-center justify-center hover:bg-emerald-700 transition shadow-2xs"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => onRemoveItem(item.product.id)}
-                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg ml-1 transition"
-                      title="Remove"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -340,7 +383,10 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
         totalAmount={finalPayable}
         shopSettings={shopSettings}
         language={language}
-        onConfirmPaid={() => handleOrderSubmit('upi')}
+        onConfirmPaid={(utr) => {
+          setCapturedUtr(utr || '');
+          handleOrderSubmit('upi', utr);
+        }}
       />
     </>
   );

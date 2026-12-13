@@ -24,11 +24,13 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   };
 
   const handleBluetoothPrint = async () => {
+    // CRITICAL BUG FIX 5: Safe Bluetooth feature check
+    if (!('bluetooth' in navigator)) {
+      alert(language === 'hi' ? 'वेब ब्लूटूथ इस ब्राउज़र में समर्थित नहीं है। कृपया स्टैंडर्ड प्रिंट का उपयोग करें।' : 'Web Bluetooth is not supported in this browser. Please use standard Print.');
+      return;
+    }
+
     try {
-      if (!(navigator as any).bluetooth) {
-        alert(language === 'hi' ? 'वेब ब्लूटूथ इस ब्राउज़र में समर्थित नहीं है।' : 'Web Bluetooth is not supported in this browser.');
-        return;
-      }
       const device = await (navigator as any).bluetooth.requestDevice({
         acceptAllDevices: true,
         optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb']
@@ -42,16 +44,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const handleWhatsAppShare = () => {
     const itemsText = bill.items.map(i => `${i.nameEn} x ${i.quantity} = ₹${i.quantity * i.price}`).join('\n');
-    const msg = `🧾 *अशोक किराना स्टोर - रसीद* #${bill.id}
+    const msg = `🧾 *ASHOK KIRANA STORE - BILL* #${bill.id}
 -----------------------------------
-🏪 ${shopSettings.shopNameHi}
-📍 ${shopSettings.address}
-📞 Ph: ${shopSettings.phone} | UPI: ${shopSettings.upiId}
+🏪 ASHOK KIRANA STORE
+📍 Main Road, Chachaura Binaganj, Jhalawar
+📞 Ph: 9660340934 | UPI: Ashoksurajbhil15@ybl
 -----------------------------------
 ${itemsText}
 -----------------------------------
 💰 *Total:* ₹${bill.finalAmount} (${bill.paymentMethod.toUpperCase()})
-🙏 धन्यवाद! Thank you.`;
+🙏 Dhanyawad! Visit Again.`;
 
     window.open(`https://wa.me/919660340934?text=${encodeURIComponent(msg)}`, '_blank');
   };
@@ -68,10 +70,10 @@ ${itemsText}
           </button>
         </div>
 
-        {/* Printable Receipt Area */}
+        {/* Printable ASCII Thermal Receipt Area */}
         <div className="p-6 overflow-y-auto space-y-4 text-xs font-mono text-gray-800 bg-gray-50 m-4 rounded-2xl border border-dashed border-gray-300">
           <div className="text-center space-y-1">
-            <h4 className="font-bold text-sm">अशोक किराना स्टोर</h4>
+            <h4 className="font-bold text-sm">ASHOK KIRANA STORE</h4>
             <p className="text-[10px] text-gray-500">Main Road, Chachaura Binaganj, Maharajpura, Ranwasiya, Manohar Thana, Jhalawar - 326037</p>
             <p className="text-[10px] text-gray-500">Ph: 9660340934 | UPI: Ashoksurajbhil15@ybl</p>
           </div>
@@ -94,7 +96,7 @@ ${itemsText}
             {bill.items.map((i, idx) => (
               <div key={idx} className="flex justify-between">
                 <span className="truncate max-w-[140px]">{i.nameEn}</span>
-                <span>{i.quantity}x{i.price} = ₹{i.quantity * i.price}</span>
+                <span>{i.quantity}x{i.price} = ₹{Math.round(i.quantity * i.price * 100) / 100}</span>
               </div>
             ))}
           </div>
@@ -120,7 +122,7 @@ ${itemsText}
           </div>
 
           <div className="text-center text-[10px] text-gray-400 pt-3 border-t border-dashed">
-            🙏 Thank you! Visit Again.
+            Thank You! Visit Again.
           </div>
         </div>
 

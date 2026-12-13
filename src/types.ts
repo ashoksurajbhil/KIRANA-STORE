@@ -64,8 +64,10 @@ export interface CustomerOrder {
   address: string;
   deliveryType: 'home_delivery' | 'store_pickup';
   paymentChoice: 'upi' | 'cod';
+  utrNumber?: string;
   timestamp: number;
-  status: 'pending' | 'completed' | 'cancelled';
+  status: 'pending' | 'accepted' | 'completed' | 'cancelled';
+  stockDeducted?: boolean;
 }
 
 export interface POSBill {
