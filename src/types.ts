@@ -38,6 +38,8 @@ export interface ShopSettings {
   shopNameHi: string;
   ownerName: string;
   address: string;
+  lat: number;
+  lng: number;
   phone: string;
   whatsappNumber: string;
   isOpen: boolean;
@@ -50,6 +52,8 @@ export interface ShopSettings {
   cartOfferMinSpend: number; // e.g. 1000
   cartOfferAmount: number; // e.g. 50
   deliveryCharge: number; // e.g. 30
+  maxDeliveryRadiusKm: number; // e.g. 10
+  minDeliveryTimeMinutes: number; // e.g. 45
   allowedDeliveryAreas: string[];
 }
 
@@ -68,6 +72,8 @@ export interface CustomerOrder {
   deliveryType: 'home_delivery' | 'store_pickup';
   paymentChoice: 'upi' | 'cod';
   utrNumber?: string;
+  distanceKm?: number;
+  deliveryTimeEstimate?: string;
   timestamp: number;
   status: 'pending' | 'accepted' | 'completed' | 'cancelled';
   stockDeducted?: boolean;

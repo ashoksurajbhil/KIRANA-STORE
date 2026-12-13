@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-import { Search, ShoppingBag, Phone, MapPin, Store, CheckCircle2, AlertTriangle, Sparkles, Percent, ShieldCheck, MessageCircle } from 'lucide-react';
+import { Search, ShoppingBag, Phone, MapPin, Store, CheckCircle2, AlertTriangle, Sparkles, Percent, ShieldCheck, MessageCircle, Clock, Navigation } from 'lucide-react';
 import { Product, ProductCategory, CartItem, ShopSettings, Language } from '../types';
 
 interface StorefrontProps {
   products: Product[];
   shopSettings: ShopSettings;
   cart: CartItem[];
-  onAddToCart: (product: Product) => void;
-  onUpdateQuantity: (productId: string, delta: number) => void;
+  onAddToCart: (product: Product, customQty?: number) => void;
+  onUpdateQuantity: (productId: string, quantityOrDelta: number, isAbsolute?: boolean) => void;
   onOpenCart: () => void;
   language: Language;
   onToggleLanguage: () => void;
@@ -53,7 +53,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
   });
 
   const totalCartItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const totalCartAmount = cart.reduce((sum, item) => sum + (item.product.sellingPrice * item.quantity), 0);
+  const totalCartAmount = cart.reduce((sum, item) => sum + Math.round(item.product.sellingPrice * item.quantity * 100) / 100, 0);
 
   return (
     <div className="min-h-screen bg-gray-50 pb-28">
@@ -113,6 +113,21 @@ export const Storefront: React.FC<StorefrontProps> = ({
           </div>
         </div>
 
+        {/* 10 km Delivery & Time Badges Bar */}
+        <div className="bg-emerald-800/80 px-4 py-1.5 text-xs font-semibold flex flex-wrap items-center justify-center gap-3 border-t border-emerald-600/50">
+          <span className="flex items-center gap-1 text-emerald-200">
+            <Navigation className="w-3.5 h-3.5 text-emerald-300" />
+            {language === 'hi' ? '10 किमी होम डिलीवरी' : '10 km Home Delivery'}
+          </span>
+          <span className="flex items-center gap-1 text-emerald-200">
+            <Clock className="w-3.5 h-3.5 text-emerald-300" />
+            {language === 'hi' ? 'न्यूनतम समय: 45–60 मिनट' : 'Min Time: 45-60 Mins'}
+          </span>
+          <span className="flex items-center gap-1 text-emerald-200">
+            🚚 {language === 'hi' ? '₹500+ पर फ्री डिलीवरी' : 'Free Delivery ₹500+'}
+          </span>
+        </div>
+
         {/* Special Offers Banner */}
         {shopSettings.specialOfferBanner && (
           <div className="bg-amber-400 text-amber-950 px-4 py-1.5 text-xs font-bold flex items-center justify-center gap-2 shadow-inner">
@@ -164,7 +179,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
             {language === 'hi' ? `उपलब्ध उत्पाद (${filteredProducts.length})` : `Available Items (${filteredProducts.length})`}
           </h2>
           <span className="text-xs text-emerald-700 font-bold">
-            {language === 'hi' ? 'फ्री होम डिलीवरी आदेश ₹500+' : 'Free Delivery above ₹500'}
+            {language === 'hi' ? '10 किमी के दायरे में डिलीवरी' : 'Delivery within 10 km radius'}
           </span>
         </div>
 
@@ -185,6 +200,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
               const discountPercent = product.mrp > product.sellingPrice 
                 ? Math.round(((product.mrp - product.sellingPrice) / product.mrp) * 100) 
                 : 0;
+              const isLoose = ['kg', 'g', 'liter', 'ml'].includes(product.unit);
 
               return (
                 <div 
@@ -226,7 +242,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
                         {language === 'hi' ? product.nameHi : product.nameEn}
                       </h3>
                       <p className="text-[11px] text-gray-400 mt-0.5">
-                        {product.unit}
+                        ₹{product.sellingPrice} / {product.unit}
                       </p>
                     </div>
 
@@ -242,32 +258,58 @@ export const Storefront: React.FC<StorefrontProps> = ({
                         )}
                       </div>
 
-                      {/* Add to cart / Quantity controls */}
+                      {/* Add to cart / Quantity controls / Weight selector pills for loose items */}
                       {product.inStock && product.stock > 0 ? (
-                        cartItem ? (
-                          <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl p-1">
-                            <button
-                              onClick={() => onUpdateQuantity(product.id, -1)}
-                              className="w-7 h-7 bg-white rounded-lg shadow-2xs font-bold text-emerald-800 flex items-center justify-center hover:bg-emerald-100 transition"
-                            >
-                              -
-                            </button>
-                            <span className="font-bold text-xs text-emerald-900">{cartItem.quantity}</span>
-                            <button
-                              onClick={() => onUpdateQuantity(product.id, 1)}
-                              className="w-7 h-7 bg-emerald-600 rounded-lg shadow-2xs font-bold text-white flex items-center justify-center hover:bg-emerald-700 transition"
-                            >
-                              +
-                            </button>
+                        isLoose ? (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-1 overflow-x-auto pb-1">
+                              {[
+                                { label: '250g', val: 0.25 },
+                                { label: '500g', val: 0.5 },
+                                { label: '1kg', val: 1 },
+                                { label: '2kg', val: 2 }
+                              ].map(pill => (
+                                <button
+                                  key={pill.label}
+                                  onClick={() => onAddToCart(product, pill.val)}
+                                  className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 rounded-lg text-[10px] font-bold transition shrink-0"
+                                >
+                                  +{pill.label}
+                                </button>
+                              ))}
+                            </div>
+                            {cartItem && (
+                              <div className="text-[11px] font-bold text-emerald-700 bg-emerald-50 py-1 px-2 rounded-xl text-center">
+                                Cart: {cartItem.quantity} {product.unit}
+                              </div>
+                            )}
                           </div>
                         ) : (
-                          <button
-                            onClick={() => onAddToCart(product)}
-                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1"
-                          >
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                            {language === 'hi' ? 'कार्ट में जोड़ें' : 'Add to Cart'}
-                          </button>
+                          cartItem ? (
+                            <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl p-1">
+                              <button
+                                onClick={() => onUpdateQuantity(product.id, -1)}
+                                className="w-7 h-7 bg-white rounded-lg shadow-2xs font-bold text-emerald-800 flex items-center justify-center hover:bg-emerald-100 transition"
+                              >
+                                -
+                              </button>
+                              <span className="font-bold text-xs text-emerald-900">{cartItem.quantity}</span>
+                              <button
+                                onClick={() => onUpdateQuantity(product.id, 1)}
+                                className="w-7 h-7 bg-emerald-600 rounded-lg shadow-2xs font-bold text-white flex items-center justify-center hover:bg-emerald-700 transition"
+                              >
+                                +
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => onAddToCart(product, 1)}
+                              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-xl text-xs transition shadow-sm flex items-center justify-center gap-1"
+                            >
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                              {language === 'hi' ? 'कार्ट में जोड़ें' : 'Add to Cart'}
+                            </button>
+                          )
                         )
                       ) : (
                         <button

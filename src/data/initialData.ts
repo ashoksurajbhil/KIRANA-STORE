@@ -5,6 +5,8 @@ export const initialShopSettings: ShopSettings = {
   shopNameHi: "अशोक किराना स्टोर (Ashok Kirana Store)",
   ownerName: "अशोक कुमार",
   address: "Main Road, Chachaura Binaganj, Maharajpura, Ranwasiya, Manohar Thana, Jhalawar - 326037",
+  lat: 24.2415,
+  lng: 76.8140,
   phone: "9660340934",
   whatsappNumber: "919660340934",
   isOpen: true,
@@ -12,17 +14,19 @@ export const initialShopSettings: ShopSettings = {
   adminEmail: "ashoksurajbhil15@gmail.com",
   upiId: "Ashoksurajbhil15@ybl",
   upiName: "Ashok Kirana Store",
-  specialOfferBanner: "🎉 अशोक किराना स्टोर महा बचत ऑफर: ₹1000 की खरीद पर फ्लैट ₹50 की छूट और ₹500 से ऊपर फ्री होम डिलीवरी!",
+  specialOfferBanner: "🎉 अशोक किराना स्टोर महा बचत ऑफर: ₹1000 की खरीद पर फ्लैट ₹50 की छूट और ₹500 से ऊपर 10 किमी दायरे में फ्री होम डिलीवरी (45–60 Mins)!",
   freeDeliveryThreshold: 500,
   cartOfferMinSpend: 1000,
   cartOfferAmount: 50,
   deliveryCharge: 30,
+  maxDeliveryRadiusKm: 10,
+  minDeliveryTimeMinutes: 45,
   allowedDeliveryAreas: [
     "Chachaura Binaganj",
     "Maharajpura",
     "Ranwasiya",
     "Manohar Thana",
-    "Nearby Village (Within 5 km)"
+    "Other Village (Within 10 km)"
   ]
 };
 

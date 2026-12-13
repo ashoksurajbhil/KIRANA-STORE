@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShoppingBag, Trash2, Plus, Minus, Send, MapPin, Phone, User, Store, Smartphone } from 'lucide-react';
+import { X, ShoppingBag, Trash2, Plus, Minus, Send, MapPin, Phone, User, Store, Smartphone, Navigation, Clock, AlertCircle } from 'lucide-react';
 import { CartItem, ShopSettings, Language } from '../types';
 import { UpiQrModal } from './UpiQrModal';
 
@@ -34,6 +34,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [paymentChoice, setPaymentChoice] = useState<'upi' | 'cod'>('cod');
   const [isUpiModalOpen, setIsUpiModalOpen] = useState(false);
   const [capturedUtr, setCapturedUtr] = useState('');
+  const [gpsChecking, setGpsChecking] = useState(false);
+  const [calculatedDistance, setCalculatedDistance] = useState<number | null>(null);
+  const [gpsError, setGpsError] = useState<string>('');
 
   if (!isOpen) return null;
 
@@ -49,6 +52,57 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   const finalPayable = Math.max(0, Math.round((totalSelling - cartOfferDiscount + deliveryCharge) * 100) / 100);
 
+  // Haversine distance formula
+  const calculateHaversineDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+    const R = 6371; // Radius of the earth in km
+    const dLat = (lat2 - lat1) * (Math.PI / 180);
+    const dLon = (lon2 - lon1) * (Math.PI / 180);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c; // Distance in km
+  };
+
+  const handleCheckGpsDistance = () => {
+    if (!navigator.geolocation) {
+      setGpsError('Geolocation is not supported by your browser');
+      return;
+    }
+
+    setGpsChecking(true);
+    setGpsError('');
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const userLat = position.coords.latitude;
+        const userLng = position.coords.longitude;
+        const shopLat = shopSettings.lat || 24.2415;
+        const shopLng = shopSettings.lng || 76.8140;
+
+        const dist = calculateHaversineDistance(shopLat, shopLng, userLat, userLng);
+        const roundedDist = Math.round(dist * 10) / 10;
+        setCalculatedDistance(roundedDist);
+        setGpsChecking(false);
+
+        const maxRadius = shopSettings.maxDeliveryRadiusKm || 10;
+        if (roundedDist > maxRadius) {
+          setGpsError(
+            language === 'hi'
+              ? `क्षमा करें, आपकी दूरी (${roundedDist} किमी) दुकान के 10 किमी दायरे से बाहर है। कृपया 'Shop Pickup' चुनें।`
+              : `Sorry, your distance (${roundedDist} km) exceeds the 10 km delivery radius. Please choose 'Shop Pickup'.`
+          );
+        }
+      },
+      (error) => {
+        setGpsChecking(false);
+        setGpsError(language === 'hi' ? 'GPS लोकेशन प्राप्त करने में विफल। कृपया पता दर्ज करें।' : 'Could not retrieve GPS location. Please enter address manually.');
+      },
+      { timeout: 10000 }
+    );
+  };
+
   const handleOrderSubmit = (confirmedPaymentMethod?: 'upi' | 'cod', utr?: string) => {
     const method = confirmedPaymentMethod || paymentChoice;
     const utrNo = utr !== undefined ? utr : capturedUtr;
@@ -58,9 +112,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
-    if (deliveryType === 'home_delivery' && (!deliveryArea || !address.trim())) {
-      alert(language === 'hi' ? 'कृपया डिलीवरी क्षेत्र और घर का पता / लैंडमार्क चुनें।' : 'Please select delivery area and enter address.');
-      return;
+    const maxRadius = shopSettings.maxDeliveryRadiusKm || 10;
+    if (deliveryType === 'home_delivery') {
+      if (calculatedDistance !== null && calculatedDistance > maxRadius) {
+        alert(
+          language === 'hi'
+            ? `क्षमा करें, होम डिलीवरी केवल दुकान के 10 किलोमीटर के दायरे में उपलब्ध है। कृपया 'Shop Pickup' चुनें।`
+            : `Sorry, home delivery is only available within 10 km of the shop. Please select 'Shop Pickup'.`
+        );
+        return;
+      }
+      if (!deliveryArea || !address.trim()) {
+        alert(language === 'hi' ? 'कृपया डिलीवरी क्षेत्र और घर का पता / लैंडमार्क चुनें।' : 'Please select delivery area and enter address.');
+        return;
+      }
     }
 
     const orderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -71,7 +136,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }).join('\n');
 
     const deliveryText = deliveryType === 'home_delivery' 
-      ? (language === 'hi' ? `होम डिलीवरी (${deliveryArea} - ${address})` : `Home Delivery (${deliveryArea} - ${address})`)
+      ? (language === 'hi' ? `होम डिलीवरी (45-60 mins | ${deliveryArea} - ${address})` : `Home Delivery (45-60 mins | ${deliveryArea} - ${address})`)
       : (language === 'hi' ? 'स्टोर से पिकअप (Store Pickup)' : 'Store Pickup');
 
     const paymentText = method === 'upi' 
@@ -82,18 +147,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 -----------------------------------
 👤 *${language === 'hi' ? 'ग्राहक' : 'Customer'}:* ${customerName}
 📞 *${language === 'hi' ? 'फ़ोन' : 'Phone'}:* ${customerPhone}
-📍 *${language === 'hi' ? 'डिलीवरी क्षेत्र' : 'Delivery Area'}:* ${deliveryArea || 'N/A'}
+📍 *${language === 'hi' ? 'डिलीवरी क्षेत्र' : 'Delivery Area'}:* ${deliveryArea || 'N/A'} ${calculatedDistance !== null ? `(~${calculatedDistance} km)` : ''}
 🏠 *${language === 'hi' ? 'पता/लैंडमार्क' : 'Address'}:* ${address || 'Store Pickup'}
-🚚 *${language === 'hi' ? 'प्रकार' : 'Type'}:* ${deliveryText}
+🚚 *${language === 'hi' ? 'प्रकार व समय' : 'Type & Time'}:* ${deliveryText}
+⏱️ *${language === 'hi' ? 'न्यूनतम समय' : 'Delivery Time'}:* 45–60 Minutes
 💳 *${language === 'hi' ? 'भुगतान' : 'Payment'}:* ${paymentText}
 -----------------------------------
 📦 *${language === 'hi' ? 'ऑर्डर आइटम' : 'Ordered Items'}:*
 ${itemsListText}
 -----------------------------------
-💰 *Subtotal:* ₹${totalSelling}
+💰 *Subtotal:* ₹{totalSelling}
 ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\n` : ''}
 🛵 *Delivery Charge:* ${deliveryCharge === 0 ? 'FREE (₹500+)' : `₹${deliveryCharge}`}
-✨ *${language === 'hi' ? 'अंतिम राशि' : 'Final Payable'}:* *₹${finalPayable}*
+✨ *${language === 'hi' ? 'अंतिम राशि' : 'Final Payable'}:* *₹{finalPayable}*
 -----------------------------------
 🙏 धन्यवाद! Please confirm order.`;
 
@@ -123,6 +189,8 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
       deliveryType,
       paymentChoice: method,
       utrNumber: utrNo || undefined,
+      distanceKm: calculatedDistance || undefined,
+      deliveryTimeEstimate: '45-60 Mins',
       timestamp: Date.now(),
       status: 'pending' as const,
       stockDeducted: false
@@ -140,6 +208,12 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
 
     if (!customerName.trim() || !customerPhone.trim()) {
       alert(language === 'hi' ? 'कृपया अपना नाम और फोन नंबर दर्ज करें।' : 'Please enter your Name and Phone Number.');
+      return;
+    }
+
+    const maxRadius = shopSettings.maxDeliveryRadiusKm || 10;
+    if (deliveryType === 'home_delivery' && calculatedDistance !== null && calculatedDistance > maxRadius) {
+      alert(language === 'hi' ? 'क्षमा करें, आपकी दूरी 10 किमी से अधिक है। कृपया Shop Pickup चुनें।' : 'Sorry, distance exceeds 10 km.');
       return;
     }
 
@@ -295,7 +369,7 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                   className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${deliveryType === 'home_delivery' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-700'}`}
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  {language === 'hi' ? 'होम डिलीवरी' : 'Home Delivery'}
+                  {language === 'hi' ? 'होम डिलीवरी (10 किमी)' : 'Home Delivery'}
                 </button>
                 <button
                   type="button"
@@ -351,10 +425,38 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                   />
                 </div>
                 {deliveryType === 'home_delivery' && (
-                  <div className="space-y-2">
+                  <div className="space-y-2 bg-emerald-50/50 p-3 rounded-2xl border border-emerald-200">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-emerald-900">
+                        {language === 'hi' ? '⏱️ न्यूनतम डिलीवरी समय: 45–60 मिनट' : '⏱️ Min Delivery Time: 45-60 Mins'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCheckGpsDistance}
+                        disabled={gpsChecking}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 transition"
+                      >
+                        <Navigation className="w-3 h-3" />
+                        {gpsChecking ? '...' : (language === 'hi' ? 'GPS से दूरी जांचें' : 'Check GPS Distance')}
+                      </button>
+                    </div>
+
+                    {calculatedDistance !== null && (
+                      <p className={`text-[11px] font-bold ${calculatedDistance <= (shopSettings.maxDeliveryRadiusKm || 10) ? 'text-emerald-700' : 'text-red-600'}`}>
+                        📍 {language === 'hi' ? `दुकान से आपकी दूरी: ${calculatedDistance} किमी` : `Distance from store: ${calculatedDistance} km`}
+                      </p>
+                    )}
+
+                    {gpsError && (
+                      <div className="text-[11px] text-red-700 bg-red-50 p-2 rounded-xl flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{gpsError}</span>
+                      </div>
+                    )}
+
                     <div>
                       <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                        {language === 'hi' ? 'डिलीवरी क्षेत्र चुनें (Delivery Area) *' : 'Select Delivery Area *'}
+                        {language === 'hi' ? 'क्षेत्र चुनें (Delivery Area within 10 km) *' : 'Select Delivery Area *'}
                       </label>
                       <select
                         value={deliveryArea}
@@ -366,7 +468,7 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                           "Maharajpura",
                           "Ranwasiya",
                           "Manohar Thana",
-                          "Nearby Village (Within 5 km)"
+                          "Other Village (Within 10 km)"
                         ]).map(area => (
                           <option key={area} value={area}>{area}</option>
                         ))}
