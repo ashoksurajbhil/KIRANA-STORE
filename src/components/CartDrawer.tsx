@@ -39,11 +39,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const totalSelling = cart.reduce((sum, item) => sum + (item.product.sellingPrice * item.quantity), 0);
   const totalSavings = Math.max(0, totalMrp - totalSelling);
 
-  // Cart offer rule (e.g. flat ₹50 off above ₹1000)
   const isCartOfferEligible = totalSelling >= (shopSettings.cartOfferMinSpend || 1000);
   const cartOfferDiscount = isCartOfferEligible ? (shopSettings.cartOfferAmount || 50) : 0;
 
-  // Delivery charge check (free above freeDeliveryThreshold)
   const isFreeDelivery = deliveryType === 'store_pickup' || totalSelling >= (shopSettings.freeDeliveryThreshold || 500);
   const deliveryCharge = isFreeDelivery ? 0 : (shopSettings.deliveryCharge || 30);
 
@@ -57,7 +55,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
 
     if (deliveryType === 'home_delivery' && !address.trim()) {
-      alert(language === 'hi' ? 'कृपया डिलीवरी का पता दर्ज करें।' : 'Please enter delivery address.');
+      alert(language === 'hi' ? 'कृपया डिलीवरी का पता / गाँव दर्ज करें।' : 'Please enter delivery address / village.');
       return;
     }
 
@@ -71,13 +69,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       ? (language === 'hi' ? 'घर पर डिलीवरी (Home Delivery)' : 'Home Delivery')
       : (language === 'hi' ? 'स्टोर से पिकअप (Store Pickup)' : 'Store Pickup');
 
-    const paymentText = method === 'upi' ? 'UPI Paid (भुगतान हो गया)' : 'Cash on Delivery (नकद)';
+    const paymentText = method === 'upi' ? `UPI Paid to ${shopSettings.upiId || 'Ashoksurajbhil15@ybl'}` : 'Cash on Delivery (नकद)';
 
-    const message = `🛒 *${language === 'hi' ? 'नया किराना ऑर्डर' : 'New Kirana Order'}* #${orderId}
+    const message = `🛒 *${language === 'hi' ? 'अशोक किराना स्टोर - नया ऑर्डर' : 'Ashok Kirana Store - New Order'}* #${orderId}
 -----------------------------------
 👤 *${language === 'hi' ? 'ग्राहक' : 'Customer'}:* ${customerName}
 📞 *${language === 'hi' ? 'फ़ोन' : 'Phone'}:* ${customerPhone}
-📍 *${language === 'hi' ? 'पता' : 'Address'}:* ${address || 'Store Pickup'}
+📍 *${language === 'hi' ? 'पता/गाँव' : 'Address/Village'}:* ${address || 'Store Pickup'}
 🚚 *${language === 'hi' ? 'प्रकार' : 'Type'}:* ${deliveryText}
 💳 *${language === 'hi' ? 'भुगतान' : 'Payment'}:* ${paymentText}
 -----------------------------------
@@ -86,13 +84,13 @@ ${itemsListText}
 -----------------------------------
 💰 *Subtotal:* ₹${totalSelling}
 ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\n` : ''}
-🛵 *Delivery Charge:* ${deliveryCharge === 0 ? 'FREE' : `₹${deliveryCharge}`}
+🛵 *Delivery Charge:* ${deliveryCharge === 0 ? 'FREE (₹500+)' : `₹${deliveryCharge}`}
 ✨ *${language === 'hi' ? 'अंतिम राशि' : 'Final Payable'}:* *₹${finalPayable}*
 -----------------------------------
 🙏 धन्यवाद! Please confirm order.`;
 
     const encodedMessage = encodeURIComponent(message);
-    const waNumber = shopSettings.whatsappNumber || '919876543210';
+    const waNumber = shopSettings.whatsappNumber || '919660340934';
     const whatsappUrl = `https://wa.me/${waNumber}?text=${encodedMessage}`;
 
     const orderRecord = {
@@ -170,7 +168,7 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                   {language === 'hi' ? 'आपकी कार्ट खाली है' : 'Your cart is empty'}
                 </p>
                 <p className="text-xs text-gray-400">
-                  {language === 'hi' ? 'स्टोर से ताज़ा किराना आइटम जोड़ें' : 'Add fresh grocery items from the store'}
+                  {language === 'hi' ? 'अशोक किराना स्टोर से ताज़ा सामान जोड़ें' : 'Add fresh items from Ashok Kirana Store'}
                 </p>
               </div>
             ) : (
@@ -231,12 +229,12 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                   </div>
                 ) : (
                   <div className="text-[10px] text-amber-700 bg-amber-50 p-1.5 rounded">
-                    💡 ₹{shopSettings.cartOfferMinSpend || 1000} से ऊपर की खरीद पर ₹{shopSettings.cartOfferAmount || 50} की अतिरिक्त छूट पाएं!
+                    💡 ₹{shopSettings.cartOfferMinSpend || 1000} से ऊपर की खरीद पर ₹{shopSettings.cartOfferAmount || 50} की अतिरिक्त छूट!
                   </div>
                 )}
                 <div className="flex justify-between text-gray-600">
-                  <span>{language === 'hi' ? 'डिलीवरी चार्ज:' : 'Delivery Charge:'}</span>
-                  <span>{deliveryCharge === 0 ? <strong className="text-emerald-600">FREE</strong> : `₹${deliveryCharge}`}</span>
+                  <span>{language === 'hi' ? 'डिलीवरी चार्ज (₹500+ फ्री):' : 'Delivery Charge:'}</span>
+                  <span>{deliveryCharge === 0 ? <strong className="text-emerald-600">FREE (₹500+)</strong> : `₹${deliveryCharge}`}</span>
                 </div>
                 <div className="flex justify-between text-sm font-extrabold text-gray-900 pt-1.5 border-t border-gray-100">
                   <span>{language === 'hi' ? 'अंतिम राशि (Final Payable):' : 'Final Payable:'}</span>
@@ -279,7 +277,7 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                   className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition ${paymentChoice === 'upi' ? 'bg-purple-600 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-700'}`}
                 >
                   <Smartphone className="w-3.5 h-3.5" />
-                  {language === 'hi' ? 'UPI भुगतान (QR Scan)' : 'Pay via UPI'}
+                  {language === 'hi' ? 'UPI भुगतान (Ashoksurajbhil15@ybl)' : 'Pay via UPI'}
                 </button>
               </div>
 
@@ -314,7 +312,7 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                       rows={2}
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder={language === 'hi' ? 'डिलीवरी का पूरा पता और लैंडमार्क *' : 'Delivery Address *'}
+                      placeholder={language === 'hi' ? 'गाँव / पता / लैंडमार्क (Village / Address) *' : 'Village / Address *'}
                       className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none"
                     />
                   </div>
@@ -326,8 +324,8 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                 >
                   <Send className="w-4 h-4" />
                   {paymentChoice === 'upi' 
-                    ? (language === 'hi' ? 'UPI QR देखें और आर्डर भेजें' : 'Show UPI QR & Send Order')
-                    : (language === 'hi' ? 'व्हाट्सएप पर आर्डर भेजें' : 'Send Order on WhatsApp')}
+                    ? (language === 'hi' ? 'UPI QR देखें और व्हाट्सएप ऑर्डर भेजें' : 'Show UPI QR & Send WhatsApp Order')
+                    : (language === 'hi' ? 'व्हाट्सएप पर आर्डर भेजें (9660340934)' : 'Send Order on WhatsApp')}
                 </button>
               </form>
             </div>

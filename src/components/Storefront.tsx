@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, ShoppingBag, Phone, MapPin, Store, CheckCircle2, AlertTriangle, Sparkles, Percent, Tag, ShieldCheck } from 'lucide-react';
+import { Search, ShoppingBag, Phone, MapPin, Store, CheckCircle2, AlertTriangle, Sparkles, Percent, ShieldCheck, MessageCircle } from 'lucide-react';
 import { Product, ProductCategory, CartItem, ShopSettings, Language } from '../types';
 
 interface StorefrontProps {
@@ -66,23 +66,34 @@ export const Storefront: React.FC<StorefrontProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="font-extrabold text-base sm:text-lg tracking-tight">
+                <h1 className="font-extrabold text-sm sm:text-base tracking-tight">
                   {language === 'hi' ? shopSettings.shopNameHi : shopSettings.shopNameEn}
                 </h1>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${shopSettings.isOpen ? 'bg-emerald-500 text-white animate-pulse' : 'bg-red-500 text-white'}`}>
                   {shopSettings.isOpen 
-                    ? (language === 'hi' ? '● खुला है (Open)' : '● Open')
-                    : (language === 'hi' ? '● बंद है (Closed)' : '● Closed')}
+                    ? (language === 'hi' ? '● खुला है' : '● Open')
+                    : (language === 'hi' ? '● बंद है' : '● Closed')}
                 </span>
               </div>
-              <p className="text-xs text-emerald-100 flex items-center gap-1 mt-0.5 opacity-90">
+              <p className="text-[11px] text-emerald-100 flex items-center gap-1 mt-0.5 opacity-90">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate max-w-[220px] sm:max-w-md">{shopSettings.address}</span>
+                <span className="truncate max-w-[240px] sm:max-w-md">{shopSettings.address}</span>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            {/* WhatsApp Quick Call */}
+            <a
+              href={`https://wa.me/91${shopSettings.phone || '9660340934'}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2 bg-emerald-800 hover:bg-emerald-900 border border-emerald-500/50 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm text-emerald-100"
+              title="Call / WhatsApp"
+            >
+              <MessageCircle className="w-4 h-4 text-emerald-300" />
+              <span className="hidden sm:inline">WhatsApp</span>
+            </a>
             {/* Language Toggle */}
             <button
               onClick={onToggleLanguage}
@@ -93,10 +104,10 @@ export const Storefront: React.FC<StorefrontProps> = ({
             {/* Admin Login Button */}
             <button
               onClick={onOpenAdminPin}
-              className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 border border-emerald-500/50 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm"
+              className="px-3 py-1.5 bg-gray-900 hover:bg-black border border-gray-700 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm"
               title="Shopkeeper Admin"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
               <span className="hidden sm:inline">{language === 'hi' ? 'एडमिन' : 'Admin'}</span>
             </button>
           </div>
@@ -152,8 +163,8 @@ export const Storefront: React.FC<StorefrontProps> = ({
           <h2 className="font-bold text-gray-800 text-sm">
             {language === 'hi' ? `उपलब्ध उत्पाद (${filteredProducts.length})` : `Available Items (${filteredProducts.length})`}
           </h2>
-          <span className="text-xs text-gray-500">
-            {language === 'hi' ? 'स्टोर से सीधे होम डिलीवरी' : 'Direct Home Delivery'}
+          <span className="text-xs text-emerald-700 font-bold">
+            {language === 'hi' ? 'फ्री होम डिलीवरी आदेश ₹500+' : 'Free Delivery above ₹500'}
           </span>
         </div>
 

@@ -31,7 +31,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       }
       const device = await (navigator as any).bluetooth.requestDevice({
         acceptAllDevices: true,
-        optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb'] // Common thermal printer service UUID
+        optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb']
       });
       alert(language === 'hi' ? `कनेक्ट किया गया: ${device.name}. प्रिंटिंग...` : `Connected to ${device.name}. Sending receipt...`);
     } catch (e) {
@@ -42,18 +42,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const handleWhatsAppShare = () => {
     const itemsText = bill.items.map(i => `${i.nameEn} x ${i.quantity} = ₹${i.quantity * i.price}`).join('\n');
-    const msg = `🧾 *${language === 'hi' ? 'दुकान रसीद' : 'Store Bill'}* #${bill.id}
+    const msg = `🧾 *अशोक किराना स्टोर - रसीद* #${bill.id}
 -----------------------------------
 🏪 ${shopSettings.shopNameHi}
 📍 ${shopSettings.address}
-📞 ${shopSettings.phone}
+📞 Ph: ${shopSettings.phone} | UPI: ${shopSettings.upiId}
 -----------------------------------
 ${itemsText}
 -----------------------------------
 💰 *Total:* ₹${bill.finalAmount} (${bill.paymentMethod.toUpperCase()})
 🙏 धन्यवाद! Thank you.`;
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    window.open(`https://wa.me/919660340934?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
   return (
@@ -61,7 +61,7 @@ ${itemsText}
       <div className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
         <div className="bg-emerald-600 text-white p-4 flex items-center justify-between">
           <h3 className="font-bold text-base">
-            {language === 'hi' ? 'रसीद (POS Receipt)' : 'POS Bill Receipt'}
+            {language === 'hi' ? 'अशोक किराना स्टोर - रसीद' : 'POS Bill Receipt'}
           </h3>
           <button onClick={onClose} className="p-1 rounded-full hover:bg-emerald-700 transition">
             <X className="w-5 h-5" />
@@ -71,9 +71,9 @@ ${itemsText}
         {/* Printable Receipt Area */}
         <div className="p-6 overflow-y-auto space-y-4 text-xs font-mono text-gray-800 bg-gray-50 m-4 rounded-2xl border border-dashed border-gray-300">
           <div className="text-center space-y-1">
-            <h4 className="font-bold text-sm">{shopSettings.shopNameHi}</h4>
-            <p className="text-[10px] text-gray-500">{shopSettings.address}</p>
-            <p className="text-[10px] text-gray-500">Ph: {shopSettings.phone}</p>
+            <h4 className="font-bold text-sm">अशोक किराना स्टोर</h4>
+            <p className="text-[10px] text-gray-500">Main Road, Chachaura Binaganj, Maharajpura, Ranwasiya, Manohar Thana, Jhalawar - 326037</p>
+            <p className="text-[10px] text-gray-500">Ph: 9660340934 | UPI: Ashoksurajbhil15@ybl</p>
           </div>
 
           <div className="border-t border-b border-gray-300 py-2 space-y-1">

@@ -58,7 +58,7 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
       date: Date.now(),
       type: entryType,
       amount: Number(entryAmount),
-      note: entryNote.trim() || (entryType === 'credit' ? 'उधार सामान' : 'नकद भुगतान')
+      note: entryNote.trim() || (entryType === 'credit' ? 'उधार सामान' : 'नकद भुगतान (Ashoksurajbhil15@ybl)')
     };
 
     const newBalance = entryType === 'credit' 
@@ -79,7 +79,7 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
   };
 
   const handleSendReminder = (customer: UdhaarCustomer) => {
-    const msg = `Namaste ${customer.name} ji,\nAapka Shri Balaji Kirana Store par ₹${customer.balance} ka udhaar baki hai. Kripya samay par bhugtan karein. Dhanyawad! 🙏`;
+    const msg = `Namaste ${customer.name} ji,\nAshok Kirana Store (अशोक किराना स्टोर) par aapka ₹${customer.balance} ka udhaar baki hai. Kripya samay par bhugtan karein.\n\n📱 UPI Payment ID: Ashoksurajbhil15@ybl\n📞 Contact: 9660340934\nDhanyawad! 🙏`;
     const url = `https://wa.me/91${customer.phone}?text=${encodeURIComponent(msg)}`;
     window.open(url, '_blank');
   };
@@ -189,12 +189,12 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">पता / दुकान</label>
+                <label className="block text-xs font-bold text-gray-700 mb-1">गाँव / पता</label>
                 <input
                   type="text"
                   value={newAddress}
                   onChange={(e) => setNewAddress(e.target.value)}
-                  placeholder="पता"
+                  placeholder="गाँव / पता"
                   className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm"
                 />
               </div>

@@ -1,17 +1,17 @@
 import { Product, ShopSettings, UdhaarCustomer, Supplier } from '../types';
 
 export const initialShopSettings: ShopSettings = {
-  shopNameEn: "Shri Balaji Kirana & General Store",
-  shopNameHi: "श्री बालाजी किराना एंड जनरल स्टोर",
-  ownerName: "राम अवतार गुप्ता",
-  address: "मुख्य बाजार, मेन रोड, निकट बैंक, नई दिल्ली - 110001",
-  phone: "9876543210",
-  whatsappNumber: "919876543210",
+  shopNameEn: "Ashok Kirana & General Store",
+  shopNameHi: "अशोक किराना स्टोर (Ashok Kirana Store)",
+  ownerName: "अशोक कुमार",
+  address: "Main Road, Chachaura Binaganj, Maharajpura, Ranwasiya, Manohar Thana, Jhalawar - 326037",
+  phone: "9660340934",
+  whatsappNumber: "919660340934",
   isOpen: true,
   adminPin: "1234",
-  upiId: "balajikirana@paytm",
-  upiName: "Balaji Kirana Store",
-  specialOfferBanner: "🎉 महा बचत ऑफर: ₹1000 की खरीद पर फ्लैट ₹50 की छूट और ₹500 से ऊपर फ्री होम डिलीवरी!",
+  upiId: "Ashoksurajbhil15@ybl",
+  upiName: "Ashok Kirana Store",
+  specialOfferBanner: "🎉 महा बचत ऑफर: ₹1000 की खरीद पर फ्लैट ₹50 की छूट और ₹500 से ऊपर फ्री होम डिलीवरी! (WhatsApp: 9660340934 | UPI: Ashoksurajbhil15@ybl)",
   freeDeliveryThreshold: 500,
   cartOfferMinSpend: 1000,
   cartOfferAmount: 50,
@@ -196,13 +196,13 @@ export const initialProducts: Product[] = [
 export const initialUdhaarCustomers: UdhaarCustomer[] = [
   {
     id: "cust-1",
-    name: "राजेश शर्मा (Doctor Saab)",
+    name: "राजेश शर्मा",
     phone: "9811122334",
-    address: "कोठी नंबर 12, मेन मार्केट",
+    address: "Maharajpura, Chachaura Binaganj",
     balance: 850,
     ledger: [
       { id: 'l-1', date: Date.now() - 86400000 * 3, type: 'credit', amount: 1200, note: 'मासिक किराना बिल' },
-      { id: 'l-2', date: Date.now() - 86400000 * 1, type: 'payment', amount: 350, note: 'UPI भुगतान प्राप्त' }
+      { id: 'l-2', date: Date.now() - 86400000 * 1, type: 'payment', amount: 350, note: 'UPI भुगतान प्राप्त (Ashoksurajbhil15@ybl)' }
     ],
     createdAt: Date.now() - 86400000 * 30
   },
@@ -210,7 +210,7 @@ export const initialUdhaarCustomers: UdhaarCustomer[] = [
     id: "cust-2",
     name: "सुनीता वर्मा",
     phone: "9822233445",
-    address: "फ्लैट 402, शांति अपार्टमेंट",
+    address: "Ranwasiya, Manohar Thana",
     balance: 420,
     ledger: [
       { id: 'l-3', date: Date.now() - 86400000 * 2, type: 'credit', amount: 420, note: 'दाल, चीनी और तेल' }
