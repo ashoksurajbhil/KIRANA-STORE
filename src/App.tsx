@@ -3,6 +3,7 @@ import { Product, ShopSettings, CustomerOrder, POSBill, UdhaarCustomer, Supplier
 import { dbService } from './services/db';
 import { Storefront } from './components/Storefront';
 import { AdminPanel } from './components/AdminPanel';
+import { DeliveryMode } from './components/DeliveryMode';
 import { CartDrawer } from './components/CartDrawer';
 import { AdminPinModal } from './components/AdminPinModal';
 
@@ -19,6 +20,8 @@ export default function App() {
   const [language, setLanguage] = useState<Language>('hi'); // Default Hindi for Indian Kirana Store
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAdminPinOpen, setIsAdminPinOpen] = useState(false);
+  const [isDeliveryPinOpen, setIsDeliveryPinOpen] = useState(false);
+  const [deliveryPinInput, setDeliveryPinInput] = useState('');
 
   const loadData = () => {
     setProducts(dbService.getProducts());
@@ -36,14 +39,37 @@ export default function App() {
     };
     window.addEventListener('storage', handleStorageChange);
     window.addEventListener('kirana_data_updated', handleStorageChange);
+
+    // Android Back Button / Modal History State Sync
+    const handlePopState = () => {
+      if (isCartOpen) setIsCartOpen(false);
+      else if (isAdminPinOpen) setIsAdminPinOpen(false);
+      else if (isDeliveryPinOpen) setIsDeliveryPinOpen(false);
+      else if (mode !== 'customer') setMode('customer');
+    };
+    window.addEventListener('popstate', handlePopState);
+
+    // Screen Wake Lock API
+    let wakeLock: any = null;
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await (navigator as any).wakeLock.request('screen');
+        }
+      } catch {}
+    }
+    requestWakeLock();
+
     return () => {
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('kirana_data_updated', handleStorageChange);
+      window.removeEventListener('popstate', handlePopState);
+      if (wakeLock) wakeLock.release().catch(() => {});
     };
-  }, []);
+  }, [isCartOpen, isAdminPinOpen, isDeliveryPinOpen, mode]);
 
   const handleAddToCart = (product: Product, customQty?: number) => {
-    const qtyToAdd = customQty !== undefined ? customQty : (['kg', 'liter'].includes(product.unit) ? 1 : 1);
+    const qtyToAdd = customQty !== undefined ? customQty : 1;
 
     setCart(prev => {
       const existing = prev.find(i => i.product.id === product.id);
@@ -108,7 +134,6 @@ export default function App() {
       return;
     }
 
-    // Deduct stock accurately
     const currentProducts = dbService.getProducts();
     const updatedProducts = currentProducts.map(prod => {
       const orderedItem = targetOrder.items.find(i => i.productId === prod.id);
@@ -174,8 +199,10 @@ export default function App() {
           language={language}
           onToggleLanguage={() => setLanguage(l => l === 'hi' ? 'en' : 'hi')}
           onOpenAdminPin={() => setIsAdminPinOpen(true)}
+          onOpenDeliveryMode={() => setIsDeliveryPinOpen(true)}
+          onUpdateOrderStatus={handleUpdateOrderStatus}
         />
-      ) : (
+      ) : mode === 'admin' ? (
         <AdminPanel
           products={products}
           shopSettings={shopSettings}
@@ -196,6 +223,14 @@ export default function App() {
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
           onExitAdmin={() => setMode('customer')}
+          language={language}
+        />
+      ) : (
+        <DeliveryMode
+          orders={orders}
+          shopSettings={shopSettings}
+          onUpdateOrderStatus={handleUpdateOrderStatus}
+          onExitDeliveryMode={() => setMode('customer')}
           language={language}
         />
       )}
@@ -221,6 +256,57 @@ export default function App() {
         correctPin={shopSettings.adminPin || '1234'}
         language={language}
       />
+
+      {/* Delivery PIN Verification Modal */}
+      {isDeliveryPinOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-2xl text-center">
+            <h3 className="font-bold text-base text-gray-950">
+              {language === 'hi' ? 'डिलीवरी पिन दर्ज करें (Delivery PIN)' : 'Enter Delivery PIN'}
+            </h3>
+            <p className="text-xs text-gray-500">
+              {language === 'hi' ? 'डिफ़ॉल्ट पिन: 0000 (सेटिंग्स में बदलें)' : 'Default PIN: 0000 (Editable in Settings)'}
+            </p>
+            <input
+              type="password"
+              maxLength={4}
+              value={deliveryPinInput}
+              onChange={(e) => setDeliveryPinInput(e.target.value)}
+              placeholder="••••"
+              className="w-full text-center tracking-widest text-2xl font-black border border-gray-300 rounded-xl py-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+            />
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDeliveryPinOpen(false);
+                  setDeliveryPinInput('');
+                }}
+                className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2.5 rounded-xl text-xs"
+              >
+                रद्द करें
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const correctPin = shopSettings.deliveryPin || '0000';
+                  if (deliveryPinInput === correctPin) {
+                    setIsDeliveryPinOpen(false);
+                    setDeliveryPinInput('');
+                    setMode('delivery');
+                  } else {
+                    alert(language === 'hi' ? 'गलत पिन!' : 'Incorrect PIN!');
+                    setDeliveryPinInput('');
+                  }
+                }}
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md"
+              >
+                लॉगिन करें
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

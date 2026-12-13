@@ -11,6 +11,7 @@ export const initialShopSettings: ShopSettings = {
   whatsappNumber: "919660340934",
   isOpen: true,
   adminPin: "1234",
+  deliveryPin: "0000",
   adminEmail: "ashoksurajbhil15@gmail.com",
   upiId: "Ashoksurajbhil15@ybl",
   upiName: "Ashok Kirana Store",
@@ -47,6 +48,9 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "packet",
     isDiscounted: true,
+    isPinnedQuick: true,
+    bulkMinQty: 3,
+    bulkSellingPrice: 395,
     createdAt: Date.now() - 86400000 * 5
   },
   {
@@ -64,6 +68,9 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "liter",
     isDiscounted: true,
+    isPinnedQuick: true,
+    bulkMinQty: 5,
+    bulkSellingPrice: 132,
     createdAt: Date.now() - 86400000 * 4
   },
   {
@@ -81,6 +88,7 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "packet",
     isDiscounted: false,
+    isPinnedQuick: true,
     createdAt: Date.now() - 86400000 * 10
   },
   {
@@ -98,6 +106,9 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "kg",
     isDiscounted: true,
+    isPinnedQuick: true,
+    bulkMinQty: 5,
+    bulkSellingPrice: 128,
     createdAt: Date.now() - 86400000 * 3
   },
   {
@@ -115,6 +126,9 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "kg",
     isDiscounted: false,
+    isPinnedQuick: true,
+    bulkMinQty: 10,
+    bulkSellingPrice: 43,
     createdAt: Date.now() - 86400000 * 8
   },
   {
@@ -132,6 +146,7 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "packet",
     isDiscounted: false,
+    isPinnedQuick: true,
     createdAt: Date.now() - 86400000 * 12
   },
   {
@@ -149,7 +164,7 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "packet",
     isDiscounted: true,
-    expiryDate: "2027-06-15",
+    isPinnedQuick: true,
     createdAt: Date.now() - 86400000 * 6
   },
   {
@@ -167,7 +182,7 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "packet",
     isDiscounted: false,
-    expiryDate: "2026-12-15",
+    isPinnedQuick: true,
     createdAt: Date.now() - 86400000 * 1
   },
   {
@@ -185,6 +200,7 @@ export const initialProducts: Product[] = [
     inStock: true,
     unit: "packet",
     isDiscounted: true,
+    isPinnedQuick: false,
     createdAt: Date.now() - 86400000 * 7
   },
   {
@@ -202,6 +218,7 @@ export const initialProducts: Product[] = [
     inStock: false,
     unit: "bottle" as any,
     isDiscounted: true,
+    isPinnedQuick: false,
     createdAt: Date.now() - 86400000 * 15
   }
 ];
@@ -213,6 +230,7 @@ export const initialUdhaarCustomers: UdhaarCustomer[] = [
     phone: "9811122334",
     address: "Maharajpura, Chachaura Binaganj",
     balance: 850,
+    creditLimit: 3000,
     ledger: [
       { id: 'l-1', date: Date.now() - 86400000 * 3, type: 'credit', amount: 1200, note: 'मासिक किराना बिल' },
       { id: 'l-2', date: Date.now() - 86400000 * 1, type: 'payment', amount: 350, note: 'UPI भुगतान प्राप्त (Ashoksurajbhil15@ybl)' }
@@ -225,6 +243,7 @@ export const initialUdhaarCustomers: UdhaarCustomer[] = [
     phone: "9822233445",
     address: "Ranwasiya, Manohar Thana",
     balance: 420,
+    creditLimit: 3000,
     ledger: [
       { id: 'l-3', date: Date.now() - 86400000 * 2, type: 'credit', amount: 420, note: 'दाल, चीनी और तेल' }
     ],

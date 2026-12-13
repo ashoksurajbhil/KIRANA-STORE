@@ -25,6 +25,9 @@ export interface Product {
   unit: UnitType;
   expiryDate?: string; // YYYY-MM-DD
   isDiscounted: boolean;
+  isPinnedQuick?: boolean;
+  bulkMinQty?: number;
+  bulkSellingPrice?: number;
   createdAt: number;
 }
 
@@ -44,6 +47,7 @@ export interface ShopSettings {
   whatsappNumber: string;
   isOpen: boolean;
   adminPin: string;
+  deliveryPin: string;
   adminEmail: string;
   upiId: string;
   upiName: string;
@@ -86,7 +90,12 @@ export interface POSBill {
   totalMrp: number;
   discount: number;
   finalAmount: number;
-  paymentMethod: 'cash' | 'upi' | 'udhaar';
+  paymentMethod: 'cash' | 'upi' | 'udhaar' | 'split';
+  cashPaid?: number;
+  upiPaid?: number;
+  udhaarPaid?: number;
+  udhaarCustomerId?: string;
+  udhaarCustomerName?: string;
   customerId?: string;
   customerName?: string;
   timestamp: number;
@@ -100,6 +109,9 @@ export interface UdhaarLedgerEntry {
   type: 'credit' | 'payment';
   amount: number;
   note: string;
+  voided?: boolean;
+  voidReason?: string;
+  editNote?: string;
 }
 
 export interface UdhaarCustomer {
@@ -108,6 +120,7 @@ export interface UdhaarCustomer {
   phone: string;
   address: string;
   balance: number;
+  creditLimit: number;
   ledger: UdhaarLedgerEntry[];
   createdAt: number;
 }
@@ -134,5 +147,5 @@ export interface Supplier {
 }
 
 export type Language = 'hi' | 'en';
-export type AppMode = 'customer' | 'admin';
+export type AppMode = 'customer' | 'admin' | 'delivery';
 export type AdminTab = 'inventory' | 'pos' | 'udhaar' | 'suppliers' | 'orders' | 'settings';

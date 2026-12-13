@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, ShoppingBag, Phone, MapPin, Store, CheckCircle2, AlertTriangle, Sparkles, Percent, ShieldCheck, MessageCircle, Clock, Navigation, Mic, ClipboardList, X } from 'lucide-react';
+import { Search, ShoppingBag, Phone, MapPin, Store, CheckCircle2, AlertTriangle, Sparkles, Percent, ShieldCheck, MessageCircle, Clock, Navigation, Mic, ClipboardList, X, Truck } from 'lucide-react';
 import { Product, ProductCategory, CartItem, ShopSettings, Language, CustomerOrder } from '../types';
 
 interface StorefrontProps {
@@ -13,6 +13,8 @@ interface StorefrontProps {
   language: Language;
   onToggleLanguage: () => void;
   onOpenAdminPin: () => void;
+  onOpenDeliveryMode?: () => void;
+  onUpdateOrderStatus?: (orderId: string, status: CustomerOrder['status']) => void;
 }
 
 const CATEGORIES: { labelHi: string; labelEn: string; value: ProductCategory | 'ALL' }[] = [
@@ -60,7 +62,9 @@ export const Storefront: React.FC<StorefrontProps> = ({
   onOpenCart,
   language,
   onToggleLanguage,
-  onOpenAdminPin
+  onOpenAdminPin,
+  onOpenDeliveryMode,
+  onUpdateOrderStatus
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory | 'ALL'>('ALL');
@@ -128,6 +132,13 @@ export const Storefront: React.FC<StorefrontProps> = ({
 
   return (
     <div className="min-h-screen bg-gray-50 pb-28">
+      {!shopSettings.isOpen && (
+        <div className="bg-red-600 text-white text-center py-2 px-4 text-xs font-bold shadow-md">
+          {language === 'hi'
+            ? '⚠️ दुकान अभी बंद है — आपका ऑर्डर अगली सुबह 7:30 बजे के बाद डिलीवर होगा'
+            : '⚠️ Shop is closed — Your order will be delivered after 7:30 AM tomorrow'}
+        </div>
+      )}
       {/* Top Header / Shop Banner */}
       <header className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-700 text-white shadow-lg sticky top-0 z-30">
         <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
@@ -154,6 +165,15 @@ export const Storefront: React.FC<StorefrontProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Delivery Boy Mode Button */}
+            <button
+              onClick={onOpenDeliveryMode}
+              className="px-2.5 py-1.5 bg-blue-700 hover:bg-blue-800 border border-blue-400/50 rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm text-blue-100"
+              title="Delivery Boy Mode"
+            >
+              <Truck className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">डिलीवरी</span>
+            </button>
             {/* My Orders Live Tracker Button */}
             <button
               onClick={() => setIsTrackerOpen(true)}
@@ -501,6 +521,19 @@ export const Storefront: React.FC<StorefrontProps> = ({
                           <span>Final Amount: ₹{ord.finalAmount}</span>
                           <span className="text-[11px] text-emerald-700">⏱️ {ord.deliveryTimeEstimate || '45-60 Mins'}</span>
                         </div>
+                        {ord.status === 'pending' && (Date.now() - ord.timestamp <= 300000) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm('क्या आप इस आर्डर को रद्द करना चाहते हैं?')) {
+                                onUpdateOrderStatus?.(ord.id, 'cancelled');
+                              }
+                            }}
+                            className="w-full bg-red-100 hover:bg-red-200 text-red-700 py-1.5 rounded-xl text-xs font-bold transition mt-2"
+                          >
+                            ऑर्डर रद्द करें (Cancel Order)
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>

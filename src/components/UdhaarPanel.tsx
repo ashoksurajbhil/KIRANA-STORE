@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Users, Plus, Phone, MapPin, Send, Trash2, ChevronRight, FileText, CheckCircle } from 'lucide-react';
+import { Users, Plus, Phone, MapPin, Send, Trash2, ChevronRight, FileText, CheckCircle, AlertTriangle } from 'lucide-react';
 import { UdhaarCustomer, UdhaarLedgerEntry, Language } from '../types';
 
 interface UdhaarPanelProps {
@@ -22,6 +22,7 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newAddress, setNewAddress] = useState('');
+  const [newCreditLimit, setNewCreditLimit] = useState<number>(3000);
 
   // Ledger Entry Form
   const [entryAmount, setEntryAmount] = useState<number>(0);
@@ -38,6 +39,7 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
       phone: newPhone.trim(),
       address: newAddress.trim(),
       balance: 0,
+      creditLimit: Number(newCreditLimit) || 3000,
       ledger: [],
       createdAt: Date.now()
     };
@@ -46,12 +48,20 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
     setNewName('');
     setNewPhone('');
     setNewAddress('');
+    setNewCreditLimit(3000);
     setIsAddModalOpen(false);
   };
 
   const handleAddLedgerEntry = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomer || entryAmount <= 0) return;
+
+    const limit = selectedCustomer.creditLimit || 3000;
+    if (entryType === 'credit' && (selectedCustomer.balance + Number(entryAmount) > limit)) {
+      if (!window.confirm(`⚠️ चेतावनी: यह राशि जोड़ने से ग्राहक की क्रेडिट लिमिट (₹${limit}) पार हो जाएगी। क्या आप जारी रखना चाहते हैं?`)) {
+        return;
+      }
+    }
 
     const newEntry: UdhaarLedgerEntry = {
       id: `l-${Date.now()}`,
@@ -74,8 +84,49 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
     const updatedList = customers.map(c => c.id === updatedCustomer.id ? updatedCustomer : c);
     onSaveCustomers(updatedList);
     setSelectedCustomer(updatedCustomer);
+    
+    // If payment, offer WhatsApp receipt
+    if (entryType === 'payment') {
+      const receiptMsg = `🙏 *अशोक किराना स्टोर - रसीद / Repayment Receipt*
+-----------------------------------
+👤 ग्राहक: ${updatedCustomer.name}
+💰 नकद/UPI जमा राशि: ₹${entryAmount}
+📊 पुराना बकाया: ₹${selectedCustomer.balance}
+✨ शेष बकाया Balance: *₹${newBalance}*
+-----------------------------------
+धन्यवाद! Ashok Kirana Store (9660340934)`;
+      const url = `https://wa.me/91${updatedCustomer.phone}?text=${encodeURIComponent(receiptMsg)}`;
+      if (window.confirm('नकद जमा दर्ज हो गया! क्या WhatsApp पर रीपेमेंट रसीद भेजनी है?')) {
+        window.open(url, '_blank');
+      }
+    }
+
     setEntryAmount(0);
     setEntryNote('');
+  };
+
+  const handleVoidEntry = (entryId: string) => {
+    if (!selectedCustomer) return;
+    const reason = prompt('इस प्रविष्टि को रद्द (Void) करने का कारण दर्ज करें:');
+    if (!reason) return;
+
+    const targetEntry = selectedCustomer.ledger.find(l => l.id === entryId);
+    if (!targetEntry || targetEntry.voided) return;
+
+    // Reverse balance effect
+    const balanceAdjustment = targetEntry.type === 'credit' ? -targetEntry.amount : targetEntry.amount;
+    const newBalance = Math.max(0, selectedCustomer.balance + balanceAdjustment);
+
+    const updatedLedger = selectedCustomer.ledger.map(l => l.id === entryId ? { ...l, voided: true, voidReason: reason } : l);
+    const updatedCustomer: UdhaarCustomer = {
+      ...selectedCustomer,
+      balance: newBalance,
+      ledger: updatedLedger
+    };
+
+    const updatedList = customers.map(c => c.id === updatedCustomer.id ? updatedCustomer : c);
+    onSaveCustomers(updatedList);
+    setSelectedCustomer(updatedCustomer);
   };
 
   const handleSendReminder = (customer: UdhaarCustomer) => {
@@ -127,33 +178,45 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
               {language === 'hi' ? 'कोई ग्राहक नहीं मिला' : 'No credit customers found'}
             </p>
           ) : (
-            filteredCustomers.map(customer => (
-              <div 
-                key={customer.id}
-                onClick={() => {
-                  setSelectedCustomer(customer);
-                  setIsLedgerModalOpen(true);
-                }}
-                className="bg-gray-50 hover:bg-amber-50/50 border border-gray-200 rounded-2xl p-4 flex items-center justify-between cursor-pointer transition shadow-2xs group"
-              >
-                <div>
-                  <h4 className="font-bold text-sm text-gray-900 group-hover:text-amber-800">{customer.name}</h4>
-                  <p className="text-xs text-gray-500 flex items-center gap-2 mt-0.5">
-                    <span>📞 {customer.phone}</span>
-                    <span>📍 {customer.address || 'N/A'}</span>
-                  </p>
-                </div>
-                <div className="flex items-center gap-3 text-right">
+            filteredCustomers.map(customer => {
+              const limit = customer.creditLimit || 3000;
+              const isOverLimit = customer.balance > limit;
+
+              return (
+                <div 
+                  key={customer.id}
+                  onClick={() => {
+                    setSelectedCustomer(customer);
+                    setIsLedgerModalOpen(true);
+                  }}
+                  className={`border rounded-2xl p-4 flex items-center justify-between cursor-pointer transition shadow-2xs group ${isOverLimit ? 'bg-red-50/60 border-red-300 hover:bg-red-50' : 'bg-gray-50 border-gray-200 hover:bg-amber-50/50'}`}
+                >
                   <div>
-                    <span className="text-[10px] text-gray-400 block">Balance</span>
-                    <span className={`font-black text-base ${customer.balance > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                      ₹{customer.balance}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-bold text-sm text-gray-900 group-hover:text-amber-800">{customer.name}</h4>
+                      {isOverLimit && (
+                        <span className="bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                          <AlertTriangle className="w-3 h-3" /> Limit Exceeded
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-500 flex items-center gap-2 mt-0.5">
+                      <span>📞 {customer.phone}</span>
+                      <span>📍 {customer.address || 'N/A'}</span>
+                    </p>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-amber-600" />
+                  <div className="flex items-center gap-3 text-right">
+                    <div>
+                      <span className="text-[10px] text-gray-400 block">Balance / Limit</span>
+                      <span className={`font-black text-base ${customer.balance > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                        ₹{customer.balance} <span className="text-[10px] text-gray-400">/ ₹{limit}</span>
+                      </span>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-amber-600" />
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
@@ -198,6 +261,16 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
                   className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">क्रेडिट लिमिट (Credit Limit ₹)</label>
+                <input
+                  type="number"
+                  value={newCreditLimit}
+                  onChange={(e) => setNewCreditLimit(Number(e.target.value))}
+                  placeholder="3000"
+                  className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm font-bold"
+                />
+              </div>
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -234,8 +307,8 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
 
             <div className="bg-amber-50 p-4 rounded-2xl flex items-center justify-between border border-amber-200">
               <div>
-                <span className="text-xs text-amber-800 font-bold">वर्तमान बकाया (Current Balance)</span>
-                <h4 className="text-2xl font-black text-amber-950">₹{selectedCustomer.balance}</h4>
+                <span className="text-xs text-amber-800 font-bold">वर्तमान बकाया / क्रेडिट लिमिट</span>
+                <h4 className="text-2xl font-black text-amber-950">₹{selectedCustomer.balance} <span className="text-xs text-gray-500 font-medium">/ सीमा: ₹{selectedCustomer.creditLimit || 3000}</span></h4>
               </div>
               <button
                 onClick={() => handleSendReminder(selectedCustomer)}
@@ -287,26 +360,39 @@ export const UdhaarPanel: React.FC<UdhaarPanelProps> = ({
                 type="submit"
                 className="w-full bg-gray-900 hover:bg-black text-white font-bold py-2.5 rounded-xl text-xs transition"
               >
-                लेन-देन सहेजें
+                लेन-देन सहेजें व रसीद भेजें
               </button>
             </form>
 
             {/* Ledger History List */}
             <div className="space-y-2">
-              <h4 className="font-bold text-xs text-gray-700">लेजर इतिहास (Ledger History)</h4>
+              <h4 className="font-bold text-xs text-gray-700">लेजर इतिहास व सुधार (Ledger History & Void)</h4>
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {selectedCustomer.ledger.length === 0 ? (
                   <p className="text-center text-gray-400 text-xs py-4">कोई लेन-देन नहीं है</p>
                 ) : (
                   selectedCustomer.ledger.map(item => (
-                    <div key={item.id} className="bg-white border border-gray-200 p-2.5 rounded-xl flex items-center justify-between text-xs">
+                    <div key={item.id} className={`border p-2.5 rounded-xl flex items-center justify-between text-xs ${item.voided ? 'bg-gray-100 opacity-60 line-through' : 'bg-white border-gray-200'}`}>
                       <div>
-                        <p className="font-medium text-gray-800">{item.note}</p>
+                        <p className="font-medium text-gray-800">
+                          {item.note} {item.voided && <span className="text-red-600 font-bold no-underline">[VOID: {item.voidReason}]</span>}
+                        </p>
                         <span className="text-[10px] text-gray-400">{new Date(item.date).toLocaleString()}</span>
                       </div>
-                      <span className={`font-bold ${item.type === 'credit' ? 'text-red-600' : 'text-emerald-600'}`}>
-                        {item.type === 'credit' ? `+₹${item.amount}` : `-₹${item.amount}`}
-                      </span>
+                      <div className="flex items-center gap-3">
+                        <span className={`font-bold ${item.type === 'credit' ? 'text-red-600' : 'text-emerald-600'}`}>
+                          {item.type === 'credit' ? `+₹${item.amount}` : `-₹${item.amount}`}
+                        </span>
+                        {!item.voided && (
+                          <button
+                            onClick={() => handleVoidEntry(item.id)}
+                            className="text-red-500 hover:bg-red-50 p-1 rounded-lg"
+                            title="Void Entry"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))
                 )}
