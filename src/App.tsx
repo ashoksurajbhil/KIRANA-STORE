@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Product, ShopSettings, CustomerOrder, POSBill, CartItem, AppMode, Language } from './types';
+import { Product, ShopSettings, CustomerOrder, POSBill, UdhaarCustomer, Supplier, CartItem, AppMode, Language } from './types';
 import { dbService } from './services/db';
 import { Storefront } from './components/Storefront';
 import { AdminPanel } from './components/AdminPanel';
@@ -11,6 +11,8 @@ export default function App() {
   const [shopSettings, setShopSettings] = useState<ShopSettings>(dbService.getShopSettings());
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [posBills, setPosBills] = useState<POSBill[]>([]);
+  const [udhaarCustomers, setUdhaarCustomers] = useState<UdhaarCustomer[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   
   const [mode, setMode] = useState<AppMode>('customer');
@@ -23,6 +25,8 @@ export default function App() {
     setShopSettings(dbService.getShopSettings());
     setOrders(dbService.getOrders());
     setPosBills(dbService.getPOSBills());
+    setUdhaarCustomers(dbService.getUdhaarCustomers());
+    setSuppliers(dbService.getSuppliers());
   };
 
   useEffect(() => {
@@ -78,9 +82,7 @@ export default function App() {
   };
 
   const handleDeleteProduct = (productId: string) => {
-    const current = dbService.getProducts();
-    const updated = current.filter(p => p.id !== productId);
-    dbService.saveProducts(updated);
+    dbService.deleteProduct(productId);
     loadData();
   };
 
@@ -101,6 +103,16 @@ export default function App() {
 
   const handleOrderSubmitted = (orderData: CustomerOrder) => {
     dbService.saveOrder(orderData);
+    loadData();
+  };
+
+  const handleSaveUdhaarCustomers = (customers: UdhaarCustomer[]) => {
+    dbService.saveUdhaarCustomers(customers);
+    loadData();
+  };
+
+  const handleSaveSuppliers = (newSuppliers: Supplier[]) => {
+    dbService.saveSuppliers(newSuppliers);
     loadData();
   };
 
@@ -136,11 +148,15 @@ export default function App() {
           shopSettings={shopSettings}
           orders={orders}
           posBills={posBills}
+          udhaarCustomers={udhaarCustomers}
+          suppliers={suppliers}
           onSaveProduct={handleSaveProduct}
           onDeleteProduct={handleDeleteProduct}
           onSaveSettings={handleSaveSettings}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onSavePOSBill={handleSavePOSBill}
+          onSaveUdhaarCustomers={handleSaveUdhaarCustomers}
+          onSaveSuppliers={handleSaveSuppliers}
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
           onExitAdmin={() => setMode('customer')}

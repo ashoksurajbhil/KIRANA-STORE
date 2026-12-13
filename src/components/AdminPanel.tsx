@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
 import { 
-  ShieldCheck, Package, ShoppingCart, ClipboardList, Settings, 
+  ShieldCheck, Package, ShoppingCart, Users, Truck, ClipboardList, Settings, 
   Plus, Search, Camera, QrCode, Download, Upload, CheckCircle2, 
-  AlertTriangle, Trash2, Edit, Printer, Send, RefreshCw, Lock, ArrowLeft
+  AlertTriangle, Trash2, Edit, Printer, Send, RefreshCw, Lock, ArrowLeft, Smartphone
 } from 'lucide-react';
-import { Product, ShopSettings, CustomerOrder, POSBill, AdminTab, Language } from '../types';
+import { Product, ShopSettings, CustomerOrder, POSBill, UdhaarCustomer, Supplier, AdminTab, Language } from '../types';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { ProductModal } from './ProductModal';
+import { UdhaarPanel } from './UdhaarPanel';
+import { SupplierPanel } from './SupplierPanel';
+import { UpiQrModal } from './UpiQrModal';
+import { ReceiptModal } from './ReceiptModal';
 import confetti from 'canvas-confetti';
 
 interface AdminPanelProps {
@@ -14,11 +18,15 @@ interface AdminPanelProps {
   shopSettings: ShopSettings;
   orders: CustomerOrder[];
   posBills: POSBill[];
+  udhaarCustomers: UdhaarCustomer[];
+  suppliers: Supplier[];
   onSaveProduct: (product: Product) => void;
   onDeleteProduct: (productId: string) => void;
   onSaveSettings: (settings: ShopSettings) => void;
   onUpdateOrderStatus: (orderId: string, status: CustomerOrder['status']) => void;
   onSavePOSBill: (bill: POSBill) => void;
+  onSaveUdhaarCustomers: (customers: UdhaarCustomer[]) => void;
+  onSaveSuppliers: (suppliers: Supplier[]) => void;
   onExportBackup: () => string;
   onImportBackup: (json: string) => boolean;
   onExitAdmin: () => void;
@@ -30,11 +38,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   shopSettings,
   orders,
   posBills,
+  udhaarCustomers,
+  suppliers,
   onSaveProduct,
   onDeleteProduct,
   onSaveSettings,
   onUpdateOrderStatus,
   onSavePOSBill,
+  onSaveUdhaarCustomers,
+  onSaveSuppliers,
   onExportBackup,
   onImportBackup,
   onExitAdmin,
@@ -51,7 +63,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [posCart, setPosCart] = useState<{ product: Product; quantity: number }[]>([]);
   const [posCustomDiscount, setPosCustomDiscount] = useState<number>(0);
   const [posPaymentMethod, setPosPaymentMethod] = useState<'cash' | 'upi' | 'udhaar'>('cash');
-  const [lastPOSBill, setLastPOSBill] = useState<POSBill | null>(null);
+  const [selectedUdhaarCustId, setSelectedUdhaarCustId] = useState<string>('');
+  const [completedPOSBill, setCompletedPOSBill] = useState<POSBill | null>(null);
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+  const [isPosUpiModalOpen, setIsPosUpiModalOpen] = useState(false);
 
   // Settings State
   const [settingsForm, setSettingsForm] = useState<ShopSettings>(shopSettings);
@@ -67,19 +82,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleScanSuccess = (code: string) => {
     setIsScannerOpen(false);
-    // Check if product exists
     const found = products.find(p => p.barcode === code);
     if (found) {
       if (activeTab === 'pos') {
-        // Add to POS cart
         handleAddToPOS(found);
       } else {
-        // Open edit modal
         setEditingProduct(found);
         setIsProductModalOpen(true);
       }
     } else {
-      // New product
       setEditingProduct(null);
       setScannedBarcode(code);
       setIsProductModalOpen(true);
@@ -104,12 +115,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
   };
 
-  const handlePOSCheckout = () => {
+  const processPOSCheckout = (method?: 'cash' | 'upi' | 'udhaar') => {
     if (posCart.length === 0) return;
+    const payment = method || posPaymentMethod;
+
+    if (payment === 'udhaar' && !selectedUdhaarCustId) {
+      alert(language === 'hi' ? 'कृपया उधार खाते के लिए ग्राहक चुनें।' : 'Please select a customer for Udhaar credit.');
+      return;
+    }
 
     const totalMrp = posCart.reduce((sum, i) => sum + (i.product.mrp * i.quantity), 0);
     const subtotal = posCart.reduce((sum, i) => sum + (i.product.sellingPrice * i.quantity), 0);
     const finalAmount = Math.max(0, subtotal - posCustomDiscount);
+
+    let customerName = undefined;
+    if (payment === 'udhaar' && selectedUdhaarCustId) {
+      const cust = udhaarCustomers.find(c => c.id === selectedUdhaarCustId);
+      if (cust) {
+        customerName = cust.name;
+        // Add to customer udhaar ledger
+        const newLedgerEntry = {
+          id: `l-${Date.now()}`,
+          date: Date.now(),
+          type: 'credit' as const,
+          amount: finalAmount,
+          note: `POS Counter Bill #${Math.floor(1000 + Math.random() * 9000)}`
+        };
+        const updatedCust = {
+          ...cust,
+          balance: cust.balance + finalAmount,
+          ledger: [newLedgerEntry, ...cust.ledger]
+        };
+        onSaveUdhaarCustomers(udhaarCustomers.map(c => c.id === cust.id ? updatedCust : c));
+      }
+    }
 
     const bill: POSBill = {
       id: `POS-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -123,7 +162,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       totalMrp,
       discount: (totalMrp - subtotal) + posCustomDiscount,
       finalAmount,
-      paymentMethod: posPaymentMethod,
+      paymentMethod: payment,
+      customerId: selectedUdhaarCustId || undefined,
+      customerName,
       timestamp: Date.now()
     };
 
@@ -138,12 +179,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     });
 
     onSavePOSBill(bill);
-    setLastPOSBill(bill);
+    setCompletedPOSBill(bill);
+    setIsReceiptModalOpen(true);
     setPosCart([]);
     setPosCustomDiscount(0);
+    setSelectedUdhaarCustId('');
     try {
-      confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+      confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
     } catch {}
+  };
+
+  const handlePOSCheckoutClick = () => {
+    if (posCart.length === 0) return;
+    if (posPaymentMethod === 'upi') {
+      setIsPosUpiModalOpen(true);
+    } else {
+      processPOSCheckout();
+    }
   };
 
   const handleSaveSettingsSubmit = (e: React.FormEvent) => {
@@ -167,6 +219,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     p.barcode.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const totalPOSPayable = Math.max(0, posCart.reduce((sum, i) => sum + (i.product.sellingPrice * i.quantity), 0) - posCustomDiscount);
+
   return (
     <div className="min-h-screen bg-gray-100 pb-20">
       {/* Top Admin Header */}
@@ -183,7 +237,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-6 h-6 text-emerald-400" />
               <h1 className="font-bold text-base sm:text-lg">
-                {language === 'hi' ? 'दुकानदार एडमिन पैनल (Shopkeeper Admin)' : 'Shopkeeper Admin Panel'}
+                {language === 'hi' ? 'दुकानदार एडमिन पैनल' : 'Shopkeeper Admin Panel'}
               </h1>
             </div>
           </div>
@@ -194,7 +248,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md transition"
             >
               <Camera className="w-4 h-4" />
-              <span>{language === 'hi' ? 'स्कैन बारकोड' : 'Scan Barcode'}</span>
+              <span>{language === 'hi' ? 'स्कैन' : 'Scan'}</span>
             </button>
           </div>
         </div>
@@ -219,7 +273,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <span className="font-bold text-sm text-amber-300">{lowStockCount}</span>
             </div>
             <div className="bg-blue-950/50 p-2 rounded-xl border border-blue-800/50 col-span-2 sm:col-span-1">
-              <span className="text-blue-400 block">{language === 'hi' ? 'कुल स्टॉक मूल्य' : 'Stock Value'}</span>
+              <span className="text-blue-400 block">{language === 'hi' ? 'स्टॉक मूल्य' : 'Stock Value'}</span>
               <span className="font-bold text-sm text-blue-300">₹{totalStockValue.toLocaleString()}</span>
             </div>
           </div>
@@ -231,31 +285,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="max-w-6xl mx-auto px-4 flex gap-2 overflow-x-auto py-2">
           <button
             onClick={() => setActiveTab('inventory')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition ${activeTab === 'inventory' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+            className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 transition ${activeTab === 'inventory' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
           >
             <Package className="w-4 h-4" />
-            {language === 'hi' ? 'इन्वेंट्री प्रबंधन (Inventory)' : 'Inventory Management'}
+            {language === 'hi' ? 'इन्वेंट्री' : 'Inventory'}
           </button>
           <button
             onClick={() => setActiveTab('pos')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition ${activeTab === 'pos' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+            className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 transition ${activeTab === 'pos' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
           >
             <ShoppingCart className="w-4 h-4" />
-            {language === 'hi' ? 'काउंटर बिलिंग (POS)' : 'Counter POS Billing'}
+            {language === 'hi' ? 'काउंटर बिलिंग (POS)' : 'POS Billing'}
+          </button>
+          <button
+            onClick={() => setActiveTab('udhaar')}
+            className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 transition ${activeTab === 'udhaar' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+          >
+            <Users className="w-4 h-4" />
+            {language === 'hi' ? 'उधार खाता बुक' : 'Udhaar Ledger'}
+          </button>
+          <button
+            onClick={() => setActiveTab('suppliers')}
+            className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 transition ${activeTab === 'suppliers' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+          >
+            <Truck className="w-4 h-4" />
+            {language === 'hi' ? 'सप्लायर हिसाब' : 'Suppliers'}
           </button>
           <button
             onClick={() => setActiveTab('orders')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition ${activeTab === 'orders' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+            className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 transition ${activeTab === 'orders' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
           >
             <ClipboardList className="w-4 h-4" />
-            {language === 'hi' ? `ऑर्डर (${orders.length})` : `Customer Orders (${orders.length})`}
+            {language === 'hi' ? `ऑर्डर (${orders.length})` : `Orders (${orders.length})`}
           </button>
           <button
             onClick={() => setActiveTab('settings')}
-            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition ${activeTab === 'settings' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
+            className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 transition ${activeTab === 'settings' ? 'bg-emerald-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100'}`}
           >
             <Settings className="w-4 h-4" />
-            {language === 'hi' ? 'सेटिंग्स व बैकअप (Settings)' : 'Settings & Backup'}
+            {language === 'hi' ? 'सेटिंग्स' : 'Settings'}
           </button>
         </div>
       </div>
@@ -290,7 +358,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </button>
             </div>
 
-            {/* Inventory Table / Grid */}
             <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -306,66 +373,78 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 text-sm">
-                    {filteredInventory.map(product => (
-                      <tr key={product.id} className="hover:bg-gray-50/80 transition">
-                        <td className="p-3 flex items-center gap-3">
-                          <img src={product.image} alt="" className="w-10 h-10 object-cover rounded-xl shrink-0" />
-                          <div>
-                            <p className="font-bold text-gray-900">{language === 'hi' ? product.nameHi : product.nameEn}</p>
-                            <p className="text-xs text-gray-400 font-mono">Barcode: {product.barcode}</p>
-                          </div>
-                        </td>
-                        <td className="p-3 text-xs text-gray-600">{product.category}</td>
-                        <td className="p-3">
-                          <span className="font-bold text-emerald-700">₹{product.sellingPrice}</span>
-                          <span className="text-xs text-gray-400 line-through ml-1.5">₹{product.mrp}</span>
-                        </td>
-                        <td className="p-3 text-xs font-semibold text-amber-800">
-                          ₹{product.wholesaleRate || '-'}
-                        </td>
-                        <td className="p-3">
-                          <span className={`font-bold ${product.stock <= product.minStockAlert ? 'text-amber-600' : 'text-gray-800'}`}>
-                            {product.stock} {product.unit}
-                          </span>
-                          {product.stock <= product.minStockAlert && (
-                            <span className="block text-[10px] text-amber-600 font-bold">Low Stock!</span>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <button
-                            onClick={() => onSaveProduct({ ...product, inStock: !product.inStock, stock: !product.inStock && product.stock === 0 ? 10 : product.stock })}
-                            className={`px-3 py-1 rounded-full text-xs font-bold transition ${product.inStock && product.stock > 0 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}`}
-                          >
-                            {product.inStock && product.stock > 0 ? (language === 'hi' ? 'स्टॉक में' : 'In Stock') : (language === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock')}
-                          </button>
-                        </td>
-                        <td className="p-3 text-right">
-                          <div className="flex items-center justify-end gap-1">
+                    {filteredInventory.map(product => {
+                      const isNearExpiry = product.expiryDate && 
+                        (new Date(product.expiryDate).getTime() - Date.now() < 86400000 * 15);
+
+                      return (
+                        <tr key={product.id} className="hover:bg-gray-50/80 transition">
+                          <td className="p-3 flex items-center gap-3">
+                            <img src={product.image} alt="" className="w-10 h-10 object-cover rounded-xl shrink-0" />
+                            <div>
+                              <p className="font-bold text-gray-900">
+                                {language === 'hi' ? product.nameHi : product.nameEn}
+                              </p>
+                              <p className="text-xs text-gray-400 font-mono">Barcode: {product.barcode}</p>
+                              {isNearExpiry && (
+                                <span className="inline-block bg-red-100 text-red-700 text-[10px] font-bold px-1.5 py-0.5 rounded mt-0.5">
+                                  ⚠️ Expiry: {product.expiryDate}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="p-3 text-xs text-gray-600">{product.category}</td>
+                          <td className="p-3">
+                            <span className="font-bold text-emerald-700">₹{product.sellingPrice}</span>
+                            <span className="text-xs text-gray-400 line-through ml-1.5">₹{product.mrp}</span>
+                          </td>
+                          <td className="p-3 text-xs font-semibold text-amber-800">
+                            ₹{product.wholesaleRate || '-'}
+                          </td>
+                          <td className="p-3">
+                            <span className={`font-bold ${product.stock <= product.minStockAlert ? 'text-amber-600' : 'text-gray-800'}`}>
+                              {product.stock} {product.unit}
+                            </span>
+                            {product.stock <= product.minStockAlert && (
+                              <span className="block text-[10px] text-amber-600 font-bold">Low Stock!</span>
+                            )}
+                          </td>
+                          <td className="p-3">
                             <button
-                              onClick={() => {
-                                setEditingProduct(product);
-                                setIsProductModalOpen(true);
-                              }}
-                              className="p-1.5 hover:bg-gray-100 text-blue-600 rounded-lg transition"
-                              title="Edit"
+                              onClick={() => onSaveProduct({ ...product, inStock: !product.inStock, stock: !product.inStock && product.stock === 0 ? 10 : product.stock })}
+                              className={`px-3 py-1 rounded-full text-xs font-bold transition ${product.inStock && product.stock > 0 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-red-100 text-red-800 hover:bg-red-200'}`}
                             >
-                              <Edit className="w-4 h-4" />
+                              {product.inStock && product.stock > 0 ? (language === 'hi' ? 'स्टॉक में' : 'In Stock') : (language === 'hi' ? 'स्टॉक खत्म' : 'Out of Stock')}
                             </button>
-                            <button
-                              onClick={() => {
-                                if (confirm(language === 'hi' ? 'क्या आप इस आइटम को हटाना चाहते हैं?' : 'Delete this item?')) {
-                                  onDeleteProduct(product.id);
-                                }
-                              }}
-                              className="p-1.5 hover:bg-red-50 text-red-600 rounded-lg transition"
-                              title="Delete"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="p-3 text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => {
+                                  setEditingProduct(product);
+                                  setIsProductModalOpen(true);
+                                }}
+                                className="p-1.5 hover:bg-gray-100 text-blue-600 rounded-lg transition"
+                                title="Edit"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => {
+                                  if (confirm(language === 'hi' ? 'क्या आप इस आइटम को हटाना चाहते हैं?' : 'Delete this item?')) {
+                                    onDeleteProduct(product.id);
+                                  }
+                                }}
+                                className="p-1.5 hover:bg-red-50 text-red-600 rounded-lg transition"
+                                title="Delete"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -376,7 +455,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {/* 2. POS QUICK BILLING TAB */}
         {activeTab === 'pos' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left: Product tap / scan list */}
             <div className="lg:col-span-2 space-y-4">
               <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex items-center justify-between gap-3">
                 <div className="relative flex-1">
@@ -385,7 +463,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={language === 'hi' ? 'काउंटर पर बिलिंग के लिए आइटम खोजें...' : 'Search items for counter POS billing...'}
+                    placeholder={language === 'hi' ? 'काउंटर बिलिंग के लिए आइटम खोजें...' : 'Search items for POS billing...'}
                     className="w-full border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                   />
                 </div>
@@ -422,7 +500,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
 
-            {/* Right: Active Bill Checkout */}
+            {/* Right: POS Checkout Card */}
             <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 flex flex-col justify-between h-fit space-y-4">
               <div>
                 <h3 className="font-bold text-base text-gray-900 border-b border-gray-100 pb-3 flex items-center gap-2">
@@ -472,9 +550,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                   <div className="flex items-center justify-between text-base font-extrabold text-gray-900">
                     <span>{language === 'hi' ? 'कुल देय (Total Payable):' : 'Final Amount:'}</span>
-                    <span className="text-emerald-600">
-                      ₹{Math.max(0, posCart.reduce((sum, i) => sum + (i.product.sellingPrice * i.quantity), 0) - posCustomDiscount)}
-                    </span>
+                    <span className="text-emerald-600">₹{totalPOSPayable}</span>
                   </div>
 
                   {/* Payment Method */}
@@ -489,7 +565,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => setPosPaymentMethod('upi')}
-                      className={`py-1.5 rounded-lg text-xs font-bold transition ${posPaymentMethod === 'upi' ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                      className={`py-1.5 rounded-lg text-xs font-bold transition ${posPaymentMethod === 'upi' ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'}`}
                     >
                       UPI (क्यूआर)
                     </button>
@@ -502,12 +578,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </button>
                   </div>
 
+                  {posPaymentMethod === 'udhaar' && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-1">उधार खाता ग्राहक चुनें *</label>
+                      <select
+                        value={selectedUdhaarCustId}
+                        onChange={(e) => setSelectedUdhaarCustId(e.target.value)}
+                        className="w-full border border-amber-300 bg-amber-50 rounded-xl px-3 py-2 text-xs font-bold"
+                      >
+                        <option value="">-- ग्राहक चुनें (Select Customer) --</option>
+                        {udhaarCustomers.map(c => (
+                          <option key={c.id} value={c.id}>{c.name} ({c.phone}) - Bal: ₹{c.balance}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   <button
-                    onClick={handlePOSCheckout}
+                    onClick={handlePOSCheckoutClick}
                     className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition text-sm"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    {language === 'hi' ? 'बिल पूरा करें और प्रिंट करें' : 'Complete & Print Bill'}
+                    {posPaymentMethod === 'upi' 
+                      ? (language === 'hi' ? 'UPI QR कोड दिखाएं और बिल बनाएं' : 'Show UPI QR & Bill')
+                      : (language === 'hi' ? 'बिल पूरा करें और प्रिंट करें' : 'Complete & Print Bill')}
                   </button>
                 </div>
               )}
@@ -515,7 +609,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         )}
 
-        {/* 3. CUSTOMER ORDERS TAB */}
+        {/* 3. UDHAAR / CUSTOMER CREDIT LEDGER TAB */}
+        {activeTab === 'udhaar' && (
+          <UdhaarPanel
+            customers={udhaarCustomers}
+            onSaveCustomers={onSaveUdhaarCustomers}
+            language={language}
+          />
+        )}
+
+        {/* 4. SUPPLIER PURCHASE LOG TAB */}
+        {activeTab === 'suppliers' && (
+          <SupplierPanel
+            suppliers={suppliers}
+            onSaveSuppliers={onSaveSuppliers}
+            language={language}
+          />
+        )}
+
+        {/* 5. CUSTOMER ORDERS TAB */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
             <h2 className="font-bold text-gray-800 text-base">
@@ -538,6 +650,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <span className="font-bold text-emerald-700 text-sm">#{order.id}</span>
                         <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${order.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                           {order.status}
+                        </span>
+                        <span className="text-[10px] bg-purple-100 text-purple-800 font-bold px-2 py-0.5 rounded">
+                          {order.paymentChoice === 'upi' ? '💳 UPI Paid' : '💵 COD'}
                         </span>
                         <span className="text-xs text-gray-400">
                           {new Date(order.timestamp).toLocaleString()}
@@ -579,7 +694,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         )}
 
-        {/* 4. SETTINGS & BACKUP TAB */}
+        {/* 6. SETTINGS & BACKUP TAB */}
         {activeTab === 'settings' && (
           <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 max-w-2xl mx-auto space-y-6">
             <h2 className="font-bold text-lg text-gray-900 border-b border-gray-100 pb-3 flex items-center gap-2">
@@ -627,13 +742,69 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">
-                    {language === 'hi' ? 'व्हाट्सएप ऑर्डर नंबर (With Country Code)' : 'WhatsApp Number (e.g. 919876543210)'}
+                    {language === 'hi' ? 'व्हाट्सएप ऑर्डर नंबर' : 'WhatsApp Number'}
                   </label>
                   <input
                     type="text"
                     value={settingsForm.whatsappNumber}
                     onChange={(e) => setSettingsForm({ ...settingsForm, whatsappNumber: e.target.value })}
                     className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    {language === 'hi' ? 'UPI आईडी (उदा. balajikirana@paytm)' : 'UPI ID (e.g. name@upi)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.upiId}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, upiId: e.target.value })}
+                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">
+                    {language === 'hi' ? 'UPI व्यापारी नाम' : 'UPI Merchant Name'}
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.upiName}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, upiName: e.target.value })}
+                    className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Cart Offer & Free Delivery Rules */}
+              <div className="grid grid-cols-3 gap-3 bg-gray-50 p-4 rounded-xl border border-gray-200">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-700 mb-1">Cart Offer Min Spend (₹)</label>
+                  <input
+                    type="number"
+                    value={settingsForm.cartOfferMinSpend}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, cartOfferMinSpend: Number(e.target.value) })}
+                    className="w-full border border-gray-300 rounded-lg px-2 py-1 text-xs font-bold bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-800 mb-1">Cart Offer Flat Off (₹)</label>
+                  <input
+                    type="number"
+                    value={settingsForm.cartOfferAmount}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, cartOfferAmount: Number(e.target.value) })}
+                    className="w-full border border-emerald-300 rounded-lg px-2 py-1 text-xs font-bold bg-white text-emerald-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-blue-800 mb-1">Free Delivery Threshold (₹)</label>
+                  <input
+                    type="number"
+                    value={settingsForm.freeDeliveryThreshold}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, freeDeliveryThreshold: Number(e.target.value) })}
+                    className="w-full border border-blue-300 rounded-lg px-2 py-1 text-xs font-bold bg-white text-blue-900"
                   />
                 </div>
               </div>
@@ -707,7 +878,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {language === 'hi' ? 'डेटा बैकअप और रिस्टोर (JSON)' : 'Data Backup & JSON Restore'}
               </h3>
               <p className="text-xs text-gray-500">
-                {language === 'hi' ? 'सुरक्षा के लिए अपनी दुकान का पूरा डेटा JSON फाइल में डाउनलोड करें।' : 'Export all store inventory, orders, and bills to a JSON file for backup.'}
+                {language === 'hi' ? 'सुरक्षा के लिए अपनी दुकान का पूरा डेटा JSON फाइल में डाउनलोड करें।' : 'Export all store inventory, orders, udhaar, and suppliers to a JSON file for backup.'}
               </p>
               <div className="flex gap-3">
                 <button
@@ -771,6 +942,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         initialProduct={editingProduct}
         defaultBarcode={scannedBarcode}
         language={language}
+      />
+
+      {/* POS Receipt Modal */}
+      <ReceiptModal
+        isOpen={isReceiptModalOpen}
+        onClose={() => setIsReceiptModalOpen(false)}
+        bill={completedPOSBill}
+        shopSettings={shopSettings}
+        language={language}
+      />
+
+      {/* POS UPI QR Modal */}
+      <UpiQrModal
+        isOpen={isPosUpiModalOpen}
+        onClose={() => setIsPosUpiModalOpen(false)}
+        totalAmount={totalPOSPayable}
+        shopSettings={shopSettings}
+        language={language}
+        onConfirmPaid={() => processPOSCheckout('upi')}
       />
     </div>
   );

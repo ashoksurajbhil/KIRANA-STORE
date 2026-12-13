@@ -1,13 +1,49 @@
-import { Product, ShopSettings, CustomerOrder, POSBill } from '../types';
-import { initialProducts, initialShopSettings } from '../data/initialData';
+import { Product, ShopSettings, CustomerOrder, POSBill, UdhaarCustomer, Supplier } from '../types';
+import { initialProducts, initialShopSettings, initialUdhaarCustomers, initialSuppliers } from '../data/initialData';
+import { initializeApp, getApps } from 'firebase/app';
+import { getAuth, signInAnonymously } from 'firebase/auth';
+import { getFirestore, collection, getDocs, setDoc, doc, deleteDoc, onSnapshot } from 'firebase/firestore';
 
 // Storage keys for LocalStorage fallback
-const PRODUCTS_KEY = 'kirana_store_products_v1';
-const SETTINGS_KEY = 'kirana_store_settings_v1';
-const ORDERS_KEY = 'kirana_store_orders_v1';
-const POS_BILLS_KEY = 'kirana_store_pos_bills_v1';
+const PRODUCTS_KEY = 'kirana_store_products_v2';
+const SETTINGS_KEY = 'kirana_store_settings_v2';
+const ORDERS_KEY = 'kirana_store_orders_v2';
+const POS_BILLS_KEY = 'kirana_store_pos_bills_v2';
+const UDHAAR_KEY = 'kirana_store_udhaar_v2';
+const SUPPLIERS_KEY = 'kirana_store_suppliers_v2';
+
+// Firebase initialization check
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID
+};
+
+let db: any = null;
+let isFirebaseActive = false;
+
+if (firebaseConfig.projectId && firebaseConfig.apiKey) {
+  try {
+    const app = !getApps().length ? initializeApp(firebaseConfig) : getApps()[0];
+    const auth = getAuth(app);
+    signInAnonymously(auth).catch(err => console.warn("Firebase Anonymous Auth warning:", err));
+    db = getFirestore(app);
+    isFirebaseActive = true;
+    console.log("Firebase Firestore initialized successfully.");
+  } catch (e) {
+    console.warn("Failed to initialize Firebase, falling back to LocalStorage:", e);
+    isFirebaseActive = false;
+  }
+}
 
 export const dbService = {
+  isFirebaseActive() {
+    return isFirebaseActive;
+  },
+
   getProducts(): Product[] {
     try {
       const data = localStorage.getItem(PRODUCTS_KEY);
@@ -25,8 +61,27 @@ export const dbService = {
     try {
       localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products));
       window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        products.forEach(p => {
+          setDoc(doc(db, 'products', p.id), p).catch(() => {});
+        });
+      }
     } catch (e) {
       console.error("Error saving products:", e);
+    }
+  },
+
+  deleteProduct(productId: string): void {
+    try {
+      const current = this.getProducts();
+      const updated = current.filter(p => p.id !== productId);
+      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        deleteDoc(doc(db, 'products', productId)).catch(() => {});
+      }
+    } catch (e) {
+      console.error("Error deleting product:", e);
     }
   },
 
@@ -47,6 +102,9 @@ export const dbService = {
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        setDoc(doc(db, 'store_settings', 'main'), settings).catch(() => {});
+      }
     } catch (e) {
       console.error("Error saving shop settings:", e);
     }
@@ -68,6 +126,9 @@ export const dbService = {
     try {
       localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
       window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        setDoc(doc(db, 'orders', order.id), order).catch(() => {});
+      }
     } catch (e) {
       console.error("Error saving order:", e);
     }
@@ -79,6 +140,10 @@ export const dbService = {
     try {
       localStorage.setItem(ORDERS_KEY, JSON.stringify(updated));
       window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        const target = updated.find(o => o.id === orderId);
+        if (target) setDoc(doc(db, 'orders', orderId), target).catch(() => {});
+      }
     } catch (e) {
       console.error("Error updating order status:", e);
     }
@@ -100,19 +165,78 @@ export const dbService = {
     try {
       localStorage.setItem(POS_BILLS_KEY, JSON.stringify(bills));
       window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        setDoc(doc(db, 'pos_bills', bill.id), bill).catch(() => {});
+      }
     } catch (e) {
       console.error("Error saving POS bill:", e);
     }
   },
 
+  getUdhaarCustomers(): UdhaarCustomer[] {
+    try {
+      const data = localStorage.getItem(UDHAAR_KEY);
+      if (!data) {
+        localStorage.setItem(UDHAAR_KEY, JSON.stringify(initialUdhaarCustomers));
+        return initialUdhaarCustomers;
+      }
+      return JSON.parse(data);
+    } catch {
+      return initialUdhaarCustomers;
+    }
+  },
+
+  saveUdhaarCustomers(customers: UdhaarCustomer[]): void {
+    try {
+      localStorage.setItem(UDHAAR_KEY, JSON.stringify(customers));
+      window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        customers.forEach(c => {
+          setDoc(doc(db, 'customers_udhaar', c.id), c).catch(() => {});
+        });
+      }
+    } catch (e) {
+      console.error("Error saving udhaar customers:", e);
+    }
+  },
+
+  getSuppliers(): Supplier[] {
+    try {
+      const data = localStorage.getItem(SUPPLIERS_KEY);
+      if (!data) {
+        localStorage.setItem(SUPPLIERS_KEY, JSON.stringify(initialSuppliers));
+        return initialSuppliers;
+      }
+      return JSON.parse(data);
+    } catch {
+      return initialSuppliers;
+    }
+  },
+
+  saveSuppliers(suppliers: Supplier[]): void {
+    try {
+      localStorage.setItem(SUPPLIERS_KEY, JSON.stringify(suppliers));
+      window.dispatchEvent(new Event('kirana_data_updated'));
+      if (isFirebaseActive && db) {
+        suppliers.forEach(s => {
+          setDoc(doc(db, 'suppliers', s.id), s).catch(() => {});
+        });
+      }
+    } catch (e) {
+      console.error("Error saving suppliers:", e);
+    }
+  },
+
   exportBackupJson(): string {
     const data = {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       products: this.getProducts(),
       settings: this.getShopSettings(),
       orders: this.getOrders(),
-      posBills: this.getPOSBills()
+      posBills: this.getPOSBills(),
+      udhaarCustomers: this.getUdhaarCustomers(),
+      suppliers: this.getSuppliers()
     };
     return JSON.stringify(data, null, 2);
   },
@@ -131,6 +255,12 @@ export const dbService = {
       }
       if (parsed.posBills && Array.isArray(parsed.posBills)) {
         localStorage.setItem(POS_BILLS_KEY, JSON.stringify(parsed.posBills));
+      }
+      if (parsed.udhaarCustomers && Array.isArray(parsed.udhaarCustomers)) {
+        this.saveUdhaarCustomers(parsed.udhaarCustomers);
+      }
+      if (parsed.suppliers && Array.isArray(parsed.suppliers)) {
+        this.saveSuppliers(parsed.suppliers);
       }
       window.dispatchEvent(new Event('kirana_data_updated'));
       return true;

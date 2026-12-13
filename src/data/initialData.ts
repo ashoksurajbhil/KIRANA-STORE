@@ -1,4 +1,4 @@
-import { Product, ShopSettings } from '../types';
+import { Product, ShopSettings, UdhaarCustomer, Supplier } from '../types';
 
 export const initialShopSettings: ShopSettings = {
   shopNameEn: "Shri Balaji Kirana & General Store",
@@ -11,7 +11,11 @@ export const initialShopSettings: ShopSettings = {
   adminPin: "1234",
   upiId: "balajikirana@paytm",
   upiName: "Balaji Kirana Store",
-  specialOfferBanner: "🎉 महा बचत ऑफर: सभी मसालों पर 10% छूट और ₹500 की खरीद पर फ्री डिलीवरी! (Free Delivery above ₹500)"
+  specialOfferBanner: "🎉 महा बचत ऑफर: ₹1000 की खरीद पर फ्लैट ₹50 की छूट और ₹500 से ऊपर फ्री होम डिलीवरी!",
+  freeDeliveryThreshold: 500,
+  cartOfferMinSpend: 1000,
+  cartOfferAmount: 50,
+  deliveryCharge: 30
 };
 
 export const initialProducts: Product[] = [
@@ -110,7 +114,7 @@ export const initialProducts: Product[] = [
     mrp: 10,
     sellingPrice: 10,
     wholesaleRate: 8.5,
-    stock: 4, // Low stock alert test
+    stock: 4,
     minStockAlert: 10,
     inStock: true,
     unit: "packet",
@@ -145,7 +149,7 @@ export const initialProducts: Product[] = [
     mrp: 30,
     sellingPrice: 30,
     wholesaleRate: 27,
-    stock: 2, // Low stock
+    stock: 2,
     minStockAlert: 5,
     inStock: true,
     unit: "packet",
@@ -180,11 +184,53 @@ export const initialProducts: Product[] = [
     mrp: 45,
     sellingPrice: 42,
     wholesaleRate: 36,
-    stock: 0, // Out of stock test
+    stock: 0,
     minStockAlert: 5,
     inStock: false,
     unit: "bottle" as any,
     isDiscounted: true,
     createdAt: Date.now() - 86400000 * 15
+  }
+];
+
+export const initialUdhaarCustomers: UdhaarCustomer[] = [
+  {
+    id: "cust-1",
+    name: "राजेश शर्मा (Doctor Saab)",
+    phone: "9811122334",
+    address: "कोठी नंबर 12, मेन मार्केट",
+    balance: 850,
+    ledger: [
+      { id: 'l-1', date: Date.now() - 86400000 * 3, type: 'credit', amount: 1200, note: 'मासिक किराना बिल' },
+      { id: 'l-2', date: Date.now() - 86400000 * 1, type: 'payment', amount: 350, note: 'UPI भुगतान प्राप्त' }
+    ],
+    createdAt: Date.now() - 86400000 * 30
+  },
+  {
+    id: "cust-2",
+    name: "सुनीता वर्मा",
+    phone: "9822233445",
+    address: "फ्लैट 402, शांति अपार्टमेंट",
+    balance: 420,
+    ledger: [
+      { id: 'l-3', date: Date.now() - 86400000 * 2, type: 'credit', amount: 420, note: 'दाल, चीनी और तेल' }
+    ],
+    createdAt: Date.now() - 86400000 * 15
+  }
+];
+
+export const initialSuppliers: Supplier[] = [
+  {
+    id: "sup-1",
+    name: "अग्रवाल ट्रेडर्स (Wholesale Dal & Rice)",
+    phone: "9833344556",
+    itemCategory: "दाल और चावल",
+    totalPurchased: 25000,
+    totalPaid: 20000,
+    pendingBalance: 5000,
+    purchases: [
+      { id: 'p-1', date: Date.now() - 86400000 * 10, billNumber: 'AGR-402', amount: 25000, paid: 20000, note: 'तुअर दाल और बासमती चावल स्टॉक' }
+    ],
+    createdAt: Date.now() - 86400000 * 60
   }
 ];

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, ShoppingBag, Trash2, Plus, Minus, Send, CheckCircle, MapPin, Phone, User, Store } from 'lucide-react';
+import { X, ShoppingBag, Trash2, Plus, Minus, Send, MapPin, Phone, User, Store, QrCode, Smartphone } from 'lucide-react';
 import { CartItem, ShopSettings, Language } from '../types';
+import { UpiQrModal } from './UpiQrModal';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -29,6 +30,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [address, setAddress] = useState('');
   const [deliveryType, setDeliveryType] = useState<'home_delivery' | 'store_pickup'>('home_delivery');
+  const [paymentChoice, setPaymentChoice] = useState<'upi' | 'cod'>('cod');
+  const [isUpiModalOpen, setIsUpiModalOpen] = useState(false);
 
   if (!isOpen) return null;
 
@@ -36,12 +39,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const totalSelling = cart.reduce((sum, item) => sum + (item.product.sellingPrice * item.quantity), 0);
   const totalSavings = Math.max(0, totalMrp - totalSelling);
 
-  const handleWhatsAppOrder = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (cart.length === 0) return;
+  // Cart offer rule (e.g. flat ₹50 off above ₹1000)
+  const isCartOfferEligible = totalSelling >= (shopSettings.cartOfferMinSpend || 1000);
+  const cartOfferDiscount = isCartOfferEligible ? (shopSettings.cartOfferAmount || 50) : 0;
 
+  // Delivery charge check (free above freeDeliveryThreshold)
+  const isFreeDelivery = deliveryType === 'store_pickup' || totalSelling >= (shopSettings.freeDeliveryThreshold || 500);
+  const deliveryCharge = isFreeDelivery ? 0 : (shopSettings.deliveryCharge || 30);
+
+  const finalPayable = Math.max(0, totalSelling - cartOfferDiscount + deliveryCharge);
+
+  const handleOrderSubmit = (confirmedPaymentMethod?: 'upi' | 'cod') => {
+    const method = confirmedPaymentMethod || paymentChoice;
     if (!customerName.trim() || !customerPhone.trim()) {
       alert(language === 'hi' ? 'कृपया अपना नाम और फोन नंबर दर्ज करें।' : 'Please enter your Name and Phone Number.');
+      return;
+    }
+
+    if (deliveryType === 'home_delivery' && !address.trim()) {
+      alert(language === 'hi' ? 'कृपया डिलीवरी का पता दर्ज करें।' : 'Please enter delivery address.');
       return;
     }
 
@@ -55,19 +71,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       ? (language === 'hi' ? 'घर पर डिलीवरी (Home Delivery)' : 'Home Delivery')
       : (language === 'hi' ? 'स्टोर से पिकअप (Store Pickup)' : 'Store Pickup');
 
+    const paymentText = method === 'upi' ? 'UPI Paid (भुगतान हो गया)' : 'Cash on Delivery (नकद)';
+
     const message = `🛒 *${language === 'hi' ? 'नया किराना ऑर्डर' : 'New Kirana Order'}* #${orderId}
 -----------------------------------
 👤 *${language === 'hi' ? 'ग्राहक' : 'Customer'}:* ${customerName}
 📞 *${language === 'hi' ? 'फ़ोन' : 'Phone'}:* ${customerPhone}
-📍 *${language === 'hi' ? 'पता' : 'Address'}:* ${address || 'N/A'}
+📍 *${language === 'hi' ? 'पता' : 'Address'}:* ${address || 'Store Pickup'}
 🚚 *${language === 'hi' ? 'प्रकार' : 'Type'}:* ${deliveryText}
+💳 *${language === 'hi' ? 'भुगतान' : 'Payment'}:* ${paymentText}
 -----------------------------------
 📦 *${language === 'hi' ? 'ऑर्डर आइटम' : 'Ordered Items'}:*
 ${itemsListText}
 -----------------------------------
-💰 *MRP Total:* ₹${totalMrp}
-🎁 *${language === 'hi' ? 'कुल छूट' : 'Total Savings'}:* ₹${totalSavings}
-✨ *${language === 'hi' ? 'भुगतान योग्य राशि' : 'Final Payable Amount'}:* *₹${totalSelling}*
+💰 *Subtotal:* ₹${totalSelling}
+${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\n` : ''}
+🛵 *Delivery Charge:* ${deliveryCharge === 0 ? 'FREE' : `₹${deliveryCharge}`}
+✨ *${language === 'hi' ? 'अंतिम राशि' : 'Final Payable'}:* *₹${finalPayable}*
 -----------------------------------
 🙏 धन्यवाद! Please confirm order.`;
 
@@ -75,7 +95,6 @@ ${itemsListText}
     const waNumber = shopSettings.whatsappNumber || '919876543210';
     const whatsappUrl = `https://wa.me/${waNumber}?text=${encodedMessage}`;
 
-    // Save order in db
     const orderRecord = {
       id: orderId,
       items: cart.map(i => ({
@@ -88,11 +107,14 @@ ${itemsListText}
       })),
       totalMrp,
       totalDiscount: totalSavings,
-      finalAmount: totalSelling,
+      cartOfferDiscount,
+      deliveryCharge,
+      finalAmount: finalPayable,
       customerName,
       customerPhone,
       address,
       deliveryType,
+      paymentChoice: method,
       timestamp: Date.now(),
       status: 'pending' as const
     };
@@ -103,166 +125,225 @@ ${itemsListText}
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex justify-end animate-fadeIn">
-      <div className="bg-white w-full max-w-md h-full shadow-2xl flex flex-col justify-between animate-slideLeft">
-        {/* Header */}
-        <div className="bg-emerald-600 text-white p-4 flex items-center justify-between shadow-md">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="w-6 h-6" />
-            <h2 className="font-bold text-lg">
-              {language === 'hi' ? 'आपकी कार्ट (Your Cart)' : 'Your Shopping Cart'}
-            </h2>
-            <span className="bg-emerald-700 text-white text-xs px-2 py-0.5 rounded-full font-bold">
-              {cart.reduce((s, i) => s + i.quantity, 0)}
-            </span>
-          </div>
-          <button onClick={onClose} className="p-1 rounded-full hover:bg-emerald-700 transition">
-            <X className="w-6 h-6" />
-          </button>
-        </div>
+  const handleCheckoutClick = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (cart.length === 0) return;
 
-        {/* Cart Items List */}
-        <div className="p-4 flex-1 overflow-y-auto space-y-3">
-          {cart.length === 0 ? (
-            <div className="text-center py-16 flex flex-col items-center justify-center text-gray-400 gap-3">
-              <ShoppingBag className="w-16 h-16 stroke-1 text-gray-300" />
-              <p className="font-medium text-gray-600">
-                {language === 'hi' ? 'आपकी कार्ट खाली है' : 'Your cart is empty'}
-              </p>
-              <p className="text-xs text-gray-400">
-                {language === 'hi' ? 'स्टोर से ताज़ा किराना आइटम जोड़ें' : 'Add fresh grocery items from the store'}
-              </p>
+    if (!customerName.trim() || !customerPhone.trim()) {
+      alert(language === 'hi' ? 'कृपया अपना नाम और फोन नंबर दर्ज करें।' : 'Please enter your Name and Phone Number.');
+      return;
+    }
+
+    if (paymentChoice === 'upi') {
+      setIsUpiModalOpen(true);
+    } else {
+      handleOrderSubmit('cod');
+    }
+  };
+
+  return (
+    <>
+      <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex justify-end animate-fadeIn">
+        <div className="bg-white w-full max-w-md h-full shadow-2xl flex flex-col justify-between animate-slideLeft">
+          {/* Header */}
+          <div className="bg-emerald-600 text-white p-4 flex items-center justify-between shadow-md">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="w-6 h-6" />
+              <h2 className="font-bold text-lg">
+                {language === 'hi' ? 'आपकी कार्ट (Your Cart)' : 'Your Shopping Cart'}
+              </h2>
+              <span className="bg-emerald-700 text-white text-xs px-2 py-0.5 rounded-full font-bold">
+                {cart.reduce((s, i) => s + i.quantity, 0)}
+              </span>
             </div>
-          ) : (
-            cart.map((item) => (
-              <div key={item.product.id} className="bg-gray-50 border border-gray-200 rounded-2xl p-3 flex items-center justify-between gap-3 shadow-xs">
-                <img src={item.product.image} alt="" className="w-14 h-14 object-cover rounded-xl shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <h4 className="font-bold text-sm text-gray-800 truncate">
-                    {language === 'hi' ? item.product.nameHi : item.product.nameEn}
-                  </h4>
-                  <div className="text-xs text-emerald-700 font-bold flex items-center gap-2 mt-0.5">
-                    <span>₹{item.product.sellingPrice} / {item.product.unit}</span>
-                    {item.product.mrp > item.product.sellingPrice && (
-                      <span className="text-gray-400 line-through">₹{item.product.mrp}</span>
-                    )}
+            <button onClick={onClose} className="p-1 rounded-full hover:bg-emerald-700 transition">
+              <X className="w-6 h-6" />
+            </button>
+          </div>
+
+          {/* Cart Items List */}
+          <div className="p-4 flex-1 overflow-y-auto space-y-3">
+            {cart.length === 0 ? (
+              <div className="text-center py-16 flex flex-col items-center justify-center text-gray-400 gap-3">
+                <ShoppingBag className="w-16 h-16 stroke-1 text-gray-300" />
+                <p className="font-medium text-gray-600">
+                  {language === 'hi' ? 'आपकी कार्ट खाली है' : 'Your cart is empty'}
+                </p>
+                <p className="text-xs text-gray-400">
+                  {language === 'hi' ? 'स्टोर से ताज़ा किराना आइटम जोड़ें' : 'Add fresh grocery items from the store'}
+                </p>
+              </div>
+            ) : (
+              cart.map((item) => (
+                <div key={item.product.id} className="bg-gray-50 border border-gray-200 rounded-2xl p-3 flex items-center justify-between gap-3 shadow-xs">
+                  <img src={item.product.image} alt="" className="w-14 h-14 object-cover rounded-xl shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-bold text-sm text-gray-800 truncate">
+                      {language === 'hi' ? item.product.nameHi : item.product.nameEn}
+                    </h4>
+                    <div className="text-xs text-emerald-700 font-bold flex items-center gap-2 mt-0.5">
+                      <span>₹{item.product.sellingPrice} / {item.product.unit}</span>
+                      {item.product.mrp > item.product.sellingPrice && (
+                        <span className="text-gray-400 line-through">₹{item.product.mrp}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => onUpdateQuantity(item.product.id, -1)}
+                      className="w-7 h-7 bg-white border border-gray-300 rounded-lg flex items-center justify-center text-gray-700 hover:bg-gray-100 transition shadow-2xs"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="w-6 text-center text-sm font-bold text-gray-800">{item.quantity}</span>
+                    <button
+                      onClick={() => onUpdateQuantity(item.product.id, 1)}
+                      className="w-7 h-7 bg-emerald-600 text-white rounded-lg flex items-center justify-center hover:bg-emerald-700 transition shadow-2xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => onRemoveItem(item.product.id)}
+                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg ml-1 transition"
+                      title="Remove"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    onClick={() => onUpdateQuantity(item.product.id, -1)}
-                    className="w-7 h-7 bg-white border border-gray-300 rounded-lg flex items-center justify-center text-gray-700 hover:bg-gray-100 transition shadow-2xs"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="w-6 text-center text-sm font-bold text-gray-800">{item.quantity}</span>
-                  <button
-                    onClick={() => onUpdateQuantity(item.product.id, 1)}
-                    className="w-7 h-7 bg-emerald-600 text-white rounded-lg flex items-center justify-center hover:bg-emerald-700 transition shadow-2xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => onRemoveItem(item.product.id)}
-                    className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg ml-1 transition"
-                    title="Remove"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+              ))
+            )}
+          </div>
+
+          {/* Checkout & WhatsApp Form */}
+          {cart.length > 0 && (
+            <div className="bg-gray-50 border-t border-gray-200 p-4 space-y-3">
+              {/* Bill summary */}
+              <div className="bg-white p-3 rounded-xl border border-gray-200 space-y-1.5 text-xs">
+                <div className="flex justify-between text-gray-600">
+                  <span>{language === 'hi' ? 'आइटम कुल (Subtotal):' : 'Items Subtotal:'}</span>
+                  <span>₹{totalSelling}</span>
+                </div>
+                {cartOfferDiscount > 0 ? (
+                  <div className="flex justify-between text-emerald-700 font-bold">
+                    <span>{language === 'hi' ? 'कार्ट ऑफर छूट (Cart Offer):' : 'Cart Offer Discount:'}</span>
+                    <span>- ₹{cartOfferDiscount}</span>
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-amber-700 bg-amber-50 p-1.5 rounded">
+                    💡 ₹{shopSettings.cartOfferMinSpend || 1000} से ऊपर की खरीद पर ₹{shopSettings.cartOfferAmount || 50} की अतिरिक्त छूट पाएं!
+                  </div>
+                )}
+                <div className="flex justify-between text-gray-600">
+                  <span>{language === 'hi' ? 'डिलीवरी चार्ज:' : 'Delivery Charge:'}</span>
+                  <span>{deliveryCharge === 0 ? <strong className="text-emerald-600">FREE</strong> : `₹${deliveryCharge}`}</span>
+                </div>
+                <div className="flex justify-between text-sm font-extrabold text-gray-900 pt-1.5 border-t border-gray-100">
+                  <span>{language === 'hi' ? 'अंतिम राशि (Final Payable):' : 'Final Payable:'}</span>
+                  <span className="text-emerald-600 text-base">₹{finalPayable}</span>
                 </div>
               </div>
-            ))
-          )}
-        </div>
 
-        {/* Checkout & WhatsApp Form */}
-        {cart.length > 0 && (
-          <div className="bg-gray-50 border-t border-gray-200 p-4 space-y-4">
-            {/* Bill summary */}
-            <div className="bg-white p-3 rounded-xl border border-gray-200 space-y-1.5 text-sm">
-              <div className="flex justify-between text-gray-600">
-                <span>{language === 'hi' ? 'कुल MRP:' : 'Total MRP:'}</span>
-                <span className="line-through">₹{totalMrp}</span>
+              {/* Delivery type toggle */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeliveryType('home_delivery')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${deliveryType === 'home_delivery' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-700'}`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  {language === 'hi' ? 'होम डिलीवरी' : 'Home Delivery'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeliveryType('store_pickup')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${deliveryType === 'store_pickup' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-700'}`}
+                >
+                  <Store className="w-3.5 h-3.5" />
+                  {language === 'hi' ? 'स्टोर पिकअप' : 'Store Pickup'}
+                </button>
               </div>
-              <div className="flex justify-between text-emerald-700 font-medium">
-                <span>{language === 'hi' ? 'कुल बचत (Total Savings):' : 'Total Discount Saved:'}</span>
-                <span>- ₹{totalSavings}</span>
-              </div>
-              <div className="flex justify-between text-base font-extrabold text-gray-900 pt-1.5 border-t border-gray-100">
-                <span>{language === 'hi' ? 'अंतिम राशि (Final Amount):' : 'Final Payable:'}</span>
-                <span className="text-emerald-600">₹{totalSelling}</span>
-              </div>
-            </div>
 
-            {/* Delivery type toggle */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setDeliveryType('home_delivery')}
-                className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${deliveryType === 'home_delivery' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-700'}`}
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                {language === 'hi' ? 'होम डिलीवरी' : 'Home Delivery'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeliveryType('store_pickup')}
-                className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${deliveryType === 'store_pickup' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-700'}`}
-              >
-                <Store className="w-3.5 h-3.5" />
-                {language === 'hi' ? 'स्टोर पिकअप' : 'Store Pickup'}
-              </button>
-            </div>
+              {/* Payment choice */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPaymentChoice('cod')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition ${paymentChoice === 'cod' ? 'bg-emerald-600 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-700'}`}
+                >
+                  💵 {language === 'hi' ? 'कैश ऑन डिलीवरी (COD)' : 'Cash on Delivery'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentChoice('upi')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition ${paymentChoice === 'upi' ? 'bg-purple-600 text-white shadow-md' : 'bg-white border border-gray-300 text-gray-700'}`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  {language === 'hi' ? 'UPI भुगतान (QR Scan)' : 'Pay via UPI'}
+                </button>
+              </div>
 
-            {/* Customer Details Form */}
-            <form onSubmit={handleWhatsAppOrder} className="space-y-3">
-              <div className="relative">
-                <User className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder={language === 'hi' ? 'आपका पूरा नाम (Your Name) *' : 'Your Full Name *'}
-                  className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-              </div>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                <input
-                  type="tel"
-                  required
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder={language === 'hi' ? 'मोबाइल नंबर (Mobile Number) *' : 'Mobile Number *'}
-                  className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                />
-              </div>
-              {deliveryType === 'home_delivery' && (
+              {/* Customer Details Form */}
+              <form onSubmit={handleCheckoutClick} className="space-y-2.5">
                 <div className="relative">
-                  <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                  <textarea
-                    rows={2}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder={language === 'hi' ? 'डिलीवरी का पूरा पता (Full Delivery Address) *' : 'Delivery Address *'}
-                    className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none"
+                  <User className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    required
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder={language === 'hi' ? 'आपका पूरा नाम (Your Name) *' : 'Your Full Name *'}
+                    className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                   />
                 </div>
-              )}
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                  <input
+                    type="tel"
+                    required
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    placeholder={language === 'hi' ? 'मोबाइल नंबर (Mobile Number) *' : 'Mobile Number *'}
+                    className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+                {deliveryType === 'home_delivery' && (
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                    <textarea
+                      rows={2}
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder={language === 'hi' ? 'डिलीवरी का पूरा पता और लैंडमार्क *' : 'Delivery Address *'}
+                      className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none"
+                    />
+                  </div>
+                )}
 
-              <button
-                type="submit"
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition text-sm"
-              >
-                <Send className="w-4 h-4" />
-                {language === 'hi' ? 'व्हाट्सएप पर ऑर्डर भेजें (Send on WhatsApp)' : 'Send Order on WhatsApp'}
-              </button>
-            </form>
-          </div>
-        )}
+                <button
+                  type="submit"
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition text-sm"
+                >
+                  <Send className="w-4 h-4" />
+                  {paymentChoice === 'upi' 
+                    ? (language === 'hi' ? 'UPI QR देखें और आर्डर भेजें' : 'Show UPI QR & Send Order')
+                    : (language === 'hi' ? 'व्हाट्सएप पर आर्डर भेजें' : 'Send Order on WhatsApp')}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+
+      {/* UPI QR Modal */}
+      <UpiQrModal
+        isOpen={isUpiModalOpen}
+        onClose={() => setIsUpiModalOpen(false)}
+        totalAmount={finalPayable}
+        shopSettings={shopSettings}
+        language={language}
+        onConfirmPaid={() => handleOrderSubmit('upi')}
+      />
+    </>
   );
 };

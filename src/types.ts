@@ -45,6 +45,10 @@ export interface ShopSettings {
   upiId: string;
   upiName: string;
   specialOfferBanner: string;
+  freeDeliveryThreshold: number; // e.g. 500
+  cartOfferMinSpend: number; // e.g. 1000
+  cartOfferAmount: number; // e.g. 50
+  deliveryCharge: number; // e.g. 30
 }
 
 export interface CustomerOrder {
@@ -52,11 +56,14 @@ export interface CustomerOrder {
   items: { productId: string; nameEn: string; nameHi: string; quantity: number; price: number; unit: string }[];
   totalMrp: number;
   totalDiscount: number;
+  cartOfferDiscount: number;
+  deliveryCharge: number;
   finalAmount: number;
   customerName: string;
   customerPhone: string;
   address: string;
   deliveryType: 'home_delivery' | 'store_pickup';
+  paymentChoice: 'upi' | 'cod';
   timestamp: number;
   status: 'pending' | 'completed' | 'cancelled';
 }
@@ -68,9 +75,50 @@ export interface POSBill {
   discount: number;
   finalAmount: number;
   paymentMethod: 'cash' | 'upi' | 'udhaar';
+  customerId?: string;
+  customerName?: string;
   timestamp: number;
+}
+
+export interface UdhaarLedgerEntry {
+  id: string;
+  date: number;
+  type: 'credit' | 'payment';
+  amount: number;
+  note: string;
+}
+
+export interface UdhaarCustomer {
+  id: string;
+  name: string;
+  phone: string;
+  address: string;
+  balance: number;
+  ledger: UdhaarLedgerEntry[];
+  createdAt: number;
+}
+
+export interface SupplierPurchase {
+  id: string;
+  date: number;
+  billNumber: string;
+  amount: number;
+  paid: number;
+  note: string;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string;
+  itemCategory: string;
+  totalPurchased: number;
+  totalPaid: number;
+  pendingBalance: number;
+  purchases: SupplierPurchase[];
+  createdAt: number;
 }
 
 export type Language = 'hi' | 'en';
 export type AppMode = 'customer' | 'admin';
-export type AdminTab = 'inventory' | 'pos' | 'orders' | 'settings';
+export type AdminTab = 'inventory' | 'pos' | 'udhaar' | 'suppliers' | 'orders' | 'settings';
