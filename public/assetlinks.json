@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.kirana_store_pi.twa",
+      "sha256_cert_fingerprints": [
+        "4B:22:FE:6B:28:AF:88:D1:12:5F:1A:BB:FE:6A:5D:BB:7A:3D:55:7E:B7:AF:88:B8:EB:3B:A1:DF:3E:39:D8:78",
+        "01:B7:30:36:4E:1E:20:FE:6B:0C:6E:BF:92:7E:52:E3:1D:DA:07:80:0D:72:D8:A0:DF:B0:AA:4A:FB:AC:B5:CD"
+      ]
+    }
+  }
+]
