@@ -9,13 +9,21 @@ export const initialShopSettings: ShopSettings = {
   whatsappNumber: "919660340934",
   isOpen: true,
   adminPin: "1234",
+  adminEmail: "ashoksurajbhil15@gmail.com",
   upiId: "Ashoksurajbhil15@ybl",
   upiName: "Ashok Kirana Store",
-  specialOfferBanner: "🎉 महा बचत ऑफर: ₹1000 की खरीद पर फ्लैट ₹50 की छूट और ₹500 से ऊपर फ्री होम डिलीवरी! (WhatsApp: 9660340934 | UPI: Ashoksurajbhil15@ybl)",
+  specialOfferBanner: "🎉 अशोक किराना स्टोर महा बचत ऑफर: ₹1000 की खरीद पर फ्लैट ₹50 की छूट और ₹500 से ऊपर फ्री होम डिलीवरी!",
   freeDeliveryThreshold: 500,
   cartOfferMinSpend: 1000,
   cartOfferAmount: 50,
-  deliveryCharge: 30
+  deliveryCharge: 30,
+  allowedDeliveryAreas: [
+    "Chachaura Binaganj",
+    "Maharajpura",
+    "Ranwasiya",
+    "Manohar Thana",
+    "Nearby Village (Within 5 km)"
+  ]
 };
 
 export const initialProducts: Product[] = [

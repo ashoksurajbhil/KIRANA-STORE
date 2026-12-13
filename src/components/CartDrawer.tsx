@@ -28,6 +28,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 }) => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryArea, setDeliveryArea] = useState(shopSettings.allowedDeliveryAreas?.[0] || 'Chachaura Binaganj');
   const [address, setAddress] = useState('');
   const [deliveryType, setDeliveryType] = useState<'home_delivery' | 'store_pickup'>('home_delivery');
   const [paymentChoice, setPaymentChoice] = useState<'upi' | 'cod'>('cod');
@@ -57,8 +58,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
-    if (deliveryType === 'home_delivery' && !address.trim()) {
-      alert(language === 'hi' ? 'कृपया डिलीवरी का पता / गाँव दर्ज करें।' : 'Please enter delivery address / village.');
+    if (deliveryType === 'home_delivery' && (!deliveryArea || !address.trim())) {
+      alert(language === 'hi' ? 'कृपया डिलीवरी क्षेत्र और घर का पता / लैंडमार्क चुनें।' : 'Please select delivery area and enter address.');
       return;
     }
 
@@ -70,7 +71,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }).join('\n');
 
     const deliveryText = deliveryType === 'home_delivery' 
-      ? (language === 'hi' ? 'घर पर डिलीवरी (Home Delivery)' : 'Home Delivery')
+      ? (language === 'hi' ? `होम डिलीवरी (${deliveryArea} - ${address})` : `Home Delivery (${deliveryArea} - ${address})`)
       : (language === 'hi' ? 'स्टोर से पिकअप (Store Pickup)' : 'Store Pickup');
 
     const paymentText = method === 'upi' 
@@ -81,7 +82,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 -----------------------------------
 👤 *${language === 'hi' ? 'ग्राहक' : 'Customer'}:* ${customerName}
 📞 *${language === 'hi' ? 'फ़ोन' : 'Phone'}:* ${customerPhone}
-📍 *${language === 'hi' ? 'पता/गाँव' : 'Address/Village'}:* ${address || 'Store Pickup'}
+📍 *${language === 'hi' ? 'डिलीवरी क्षेत्र' : 'Delivery Area'}:* ${deliveryArea || 'N/A'}
+🏠 *${language === 'hi' ? 'पता/लैंडमार्क' : 'Address'}:* ${address || 'Store Pickup'}
 🚚 *${language === 'hi' ? 'प्रकार' : 'Type'}:* ${deliveryText}
 💳 *${language === 'hi' ? 'भुगतान' : 'Payment'}:* ${paymentText}
 -----------------------------------
@@ -99,7 +101,6 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
     const waNumber = shopSettings.whatsappNumber || '919660340934';
     const whatsappUrl = `https://wa.me/${waNumber}?text=${encodedMessage}`;
 
-    // CRITICAL BUG FIX 1: Save order to DB BEFORE opening WhatsApp
     const orderRecord = {
       id: orderId,
       items: cart.map(i => ({
@@ -117,7 +118,8 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
       finalAmount: finalPayable,
       customerName,
       customerPhone,
-      address,
+      address: `${deliveryArea} - ${address}`,
+      deliveryArea,
       deliveryType,
       paymentChoice: method,
       utrNumber: utrNo || undefined,
@@ -349,15 +351,38 @@ ${cartOfferDiscount > 0 ? `🎁 *Cart Offer Discount:* -₹${cartOfferDiscount}\
                   />
                 </div>
                 {deliveryType === 'home_delivery' && (
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
-                    <textarea
-                      rows={2}
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      placeholder={language === 'hi' ? 'गाँव / पता / लैंडमार्क (Village / Address) *' : 'Village / Address *'}
-                      className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none"
-                    />
+                  <div className="space-y-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                        {language === 'hi' ? 'डिलीवरी क्षेत्र चुनें (Delivery Area) *' : 'Select Delivery Area *'}
+                      </label>
+                      <select
+                        value={deliveryArea}
+                        onChange={(e) => setDeliveryArea(e.target.value)}
+                        className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                      >
+                        {(shopSettings.allowedDeliveryAreas || [
+                          "Chachaura Binaganj",
+                          "Maharajpura",
+                          "Ranwasiya",
+                          "Manohar Thana",
+                          "Nearby Village (Within 5 km)"
+                        ]).map(area => (
+                          <option key={area} value={area}>{area}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="relative">
+                      <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        required
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        placeholder={language === 'hi' ? 'गाँव / मकान नंबर / लैंडमार्क *' : 'Village / House No. / Landmark *'}
+                        className="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                      />
+                    </div>
                   </div>
                 )}
 

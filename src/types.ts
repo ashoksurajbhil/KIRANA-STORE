@@ -30,7 +30,7 @@ export interface Product {
 
 export interface CartItem {
   product: Product;
-  quantity: number;
+  quantity: number; // Normalized in kg or liters or count
 }
 
 export interface ShopSettings {
@@ -42,6 +42,7 @@ export interface ShopSettings {
   whatsappNumber: string;
   isOpen: boolean;
   adminPin: string;
+  adminEmail: string;
   upiId: string;
   upiName: string;
   specialOfferBanner: string;
@@ -49,6 +50,7 @@ export interface ShopSettings {
   cartOfferMinSpend: number; // e.g. 1000
   cartOfferAmount: number; // e.g. 50
   deliveryCharge: number; // e.g. 30
+  allowedDeliveryAreas: string[];
 }
 
 export interface CustomerOrder {
@@ -62,6 +64,7 @@ export interface CustomerOrder {
   customerName: string;
   customerPhone: string;
   address: string;
+  deliveryArea?: string;
   deliveryType: 'home_delivery' | 'store_pickup';
   paymentChoice: 'upi' | 'cod';
   utrNumber?: string;
@@ -80,6 +83,8 @@ export interface POSBill {
   customerId?: string;
   customerName?: string;
   timestamp: number;
+  isCancelled?: boolean;
+  cancelledAt?: number;
 }
 
 export interface UdhaarLedgerEntry {

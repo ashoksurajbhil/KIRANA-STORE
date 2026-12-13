@@ -118,7 +118,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         const fullName = pBrand ? `${pBrand} ${pName}` : pName;
         if (fullName) {
           setNameEn(fullName);
-          setNameHi(fullName); // Default fallback
+          setNameHi(fullName);
         }
         if (p.image_front_url) {
           setImage(p.image_front_url);
@@ -131,6 +131,47 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     } finally {
       setFetchingApi(false);
     }
+  };
+
+  // Automatic Client-Side Photo Compression via HTML5 Canvas (max 200x200px, <30KB)
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_WIDTH = 200;
+        const MAX_HEIGHT = 200;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_WIDTH) {
+            height = Math.round((height * MAX_WIDTH) / width);
+            width = MAX_WIDTH;
+          }
+        } else {
+          if (height > MAX_HEIGHT) {
+            width = Math.round((width * MAX_HEIGHT) / height);
+            height = MAX_HEIGHT;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.65); // compressed to under 30KB
+          setImage(dataUrl);
+        }
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
   };
 
   const discountPercent = mrp > 0 && sellingPrice < mrp 
@@ -171,7 +212,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col my-8 animate-fadeIn">
+      <div className="bg-white rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col my-8 animate-fadeIn">
         <div className="bg-emerald-600 text-white p-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Package className="w-6 h-6" />
@@ -188,7 +229,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
           {/* Barcode & API lookup banner */}
-          <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="w-full">
               <label className="block text-xs font-bold text-emerald-900 uppercase tracking-wide mb-1">
                 {language === 'hi' ? 'बारकोड / QR कोड (वैकल्पिक)' : 'Barcode / QR Code ID'}
@@ -199,14 +240,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   value={barcode}
                   onChange={(e) => setBarcode(e.target.value)}
                   placeholder="e.g. 8901030385201"
-                  className="w-full bg-white border border-emerald-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full bg-white border border-emerald-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 />
                 {!initialProduct && barcode.length > 5 && (
                   <button
                     type="button"
                     onClick={() => fetchOpenFoodFacts(barcode)}
                     disabled={fetchingApi}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1 whitespace-nowrap transition"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     {fetchingApi ? '...' : (language === 'hi' ? 'ऑटो-डेटा' : 'Auto Lookup')}
@@ -216,7 +257,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             </div>
           </div>
           {apiError && (
-            <div className="text-xs text-amber-700 bg-amber-50 p-3 rounded-lg flex items-center gap-2">
+            <div className="text-xs text-amber-700 bg-amber-50 p-3 rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{apiError}</span>
             </div>
@@ -286,7 +327,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </div>
 
           {/* Pricing Grid */}
-          <div className="grid grid-cols-3 gap-3 bg-gray-50 p-4 rounded-xl border border-gray-200">
+          <div className="grid grid-cols-3 gap-3 bg-gray-50 p-4 rounded-2xl border border-gray-200">
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-1">
                 {language === 'hi' ? 'MRP (₹) *' : 'MRP (₹) *'}
@@ -297,7 +338,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 min={1}
                 value={mrp}
                 onChange={(e) => setMrp(Number(e.target.value))}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white font-bold"
+                className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white font-bold"
               />
             </div>
             <div>
@@ -310,7 +351,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 min={1}
                 value={sellingPrice}
                 onChange={(e) => setSellingPrice(Number(e.target.value))}
-                className="w-full border border-emerald-400 bg-emerald-50 rounded-lg px-3 py-2 text-sm font-bold text-emerald-900"
+                className="w-full border border-emerald-400 bg-emerald-50 rounded-xl px-3 py-2 text-sm font-bold text-emerald-900"
               />
             </div>
             <div>
@@ -322,14 +363,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 min={0}
                 value={wholesaleRate}
                 onChange={(e) => setWholesaleRate(Number(e.target.value))}
-                className="w-full border border-amber-300 bg-amber-50 rounded-lg px-3 py-2 text-sm font-medium text-amber-900"
+                className="w-full border border-amber-300 bg-amber-50 rounded-xl px-3 py-2 text-sm font-medium text-amber-900"
               />
             </div>
           </div>
 
           {/* Calculated Savings Badge */}
           {discountPercent > 0 && (
-            <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg flex items-center justify-between">
+            <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl flex items-center justify-between">
               <span>{language === 'hi' ? `बचत: ${discountPercent}% छूट (₹${mrp - sellingPrice} की बचत)` : `Discount: ${discountPercent}% OFF (Save ₹${mrp - sellingPrice})`}</span>
               <span className="bg-emerald-600 text-white px-2 py-0.5 rounded text-[10px]">Active Deal</span>
             </div>
@@ -378,24 +419,31 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             />
           </div>
 
-          {/* Image URL / Preset Icon Picker */}
+          {/* Image Upload with Canvas Compression */}
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-1">
-              {language === 'hi' ? 'उत्पाद फोटो लिंक (Image URL)' : 'Product Image URL'}
+              {language === 'hi' ? 'उत्पाद फोटो अपलोड करें (Compressed < 30KB)' : 'Upload Product Photo (Compressed)'}
             </label>
-            <input 
-              type="url"
-              value={image}
-              onChange={(e) => setImage(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none mb-2"
-            />
+            <div className="flex items-center gap-3 mb-2">
+              <img src={image} alt="preview" className="w-14 h-14 object-cover rounded-2xl border border-gray-200 shrink-0" />
+              <label className="flex-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition">
+                <Upload className="w-4 h-4" />
+                <span>{language === 'hi' ? 'गैलरी या कैमरे से चुनें' : 'Choose Photo (Camera/Gallery)'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleImageUpload}
+                />
+              </label>
+            </div>
             <div className="flex gap-2 overflow-x-auto pb-2">
               {PRESET_ICONS.map((url, idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => setImage(url)}
-                  className={`w-12 h-12 rounded-lg overflow-hidden shrink-0 border-2 transition ${image === url ? 'border-emerald-600 scale-105' : 'border-transparent opacity-70'}`}
+                  className={`w-12 h-12 rounded-xl overflow-hidden shrink-0 border-2 transition ${image === url ? 'border-emerald-600 scale-105' : 'border-transparent opacity-70'}`}
                 >
                   <img src={url} alt="preset" className="w-full h-full object-cover" />
                 </button>
