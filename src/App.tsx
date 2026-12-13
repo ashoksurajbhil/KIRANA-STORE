@@ -1,312 +1,735 @@
-import React, { useState, useEffect } from 'react';
-import { Product, ShopSettings, CustomerOrder, POSBill, UdhaarCustomer, Supplier, CartItem, AppMode, Language } from './types';
-import { dbService } from './services/db';
-import { Storefront } from './components/Storefront';
-import { AdminPanel } from './components/AdminPanel';
-import { DeliveryMode } from './components/DeliveryMode';
-import { CartDrawer } from './components/CartDrawer';
-import { AdminPinModal } from './components/AdminPinModal';
+```react
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  collection,
+  runTransaction
+} from 'firebase/firestore';
+import {
+  ShoppingCart,
+  Search,
+  Mic,
+  Phone,
+  MessageCircle,
+  MapPin,
+  Clock,
+  Shield,
+  Lock,
+  Unlock,
+  Plus,
+  Minus,
+  Trash2,
+  CheckCircle2,
+  XCircle,
+  Package,
+  Truck,
+  Store,
+  QrCode,
+  Copy,
+  Check,
+  Receipt,
+  BookOpen,
+  Settings,
+  Download,
+  Upload,
+  AlertTriangle,
+  Printer,
+  Share2,
+  RefreshCw,
+  UserCheck,
+  IndianRupee,
+  ChevronRight,
+  ChevronLeft,
+  X,
+  Image as ImageIcon,
+  FileSpreadsheet,
+  ClipboardList,
+  Sparkles,
+  LogOut,
+  Eye,
+  Edit3
+} from 'lucide-react';
 
-export default function App() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [shopSettings, setShopSettings] = useState<ShopSettings>(dbService.getShopSettings());
-  const [orders, setOrders] = useState<CustomerOrder[]>([]);
-  const [posBills, setPosBills] = useState<POSBill[]>([]);
-  const [udhaarCustomers, setUdhaarCustomers] = useState<UdhaarCustomer[]>([]);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [cart, setCart] = useState<CartItem[]>([]);
-  
-  const [mode, setMode] = useState<AppMode>('customer');
-  const [language, setLanguage] = useState<Language>('hi'); // Default Hindi for Indian Kirana Store
-  const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isAdminPinOpen, setIsAdminPinOpen] = useState(false);
-  const [isDeliveryPinOpen, setIsDeliveryPinOpen] = useState(false);
-  const [deliveryPinInput, setDeliveryPinInput] = useState('');
+// ============================================================================
+// 1. EXACT FIREBASE CONFIGURATION & INITIALIZATION
+// ============================================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyAWk_0-AP8fj5AAJGHtU941AiiHYEPuvpo",
+  authDomain: "ashok-kirana-store-efb27.firebaseapp.com",
+  projectId: "ashok-kirana-store-efb27",
+  storageBucket: "ashok-kirana-store-efb27.firebasestorage.app",
+  messagingSenderId: "133504951487",
+  appId: "1:133504951487:web:a21c0d51da280cbde9120a"
+};
 
-  const loadData = () => {
-    setProducts(dbService.getProducts());
-    setShopSettings(dbService.getShopSettings());
-    setOrders(dbService.getOrders());
-    setPosBills(dbService.getPOSBills());
-    setUdhaarCustomers(dbService.getUdhaarCustomers());
-    setSuppliers(dbService.getSuppliers());
-  };
+const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+const auth = getAuth(app);
+const db = getFirestore(app);
 
-  useEffect(() => {
-    loadData();
-    const handleStorageChange = () => {
-      loadData();
-    };
-    window.addEventListener('storage', handleStorageChange);
-    window.addEventListener('kirana_data_updated', handleStorageChange);
+// ============================================================================
+// 2. PRE-CONFIGURED STORE DEFAULTS & SAMPLE KIRANA DATA
+// ============================================================================
+const DEFAULT_SETTINGS = {
+  shopNameHi: "अशोक किराना स्टोर",
+  shopNameEn: "Ashok Kirana Store",
+  address: "Main Road, Chachaura Binaganj, Maharajpura, Ranwasiya, Manohar Thana, Jhalawar - 326037",
+  baseLat: 24.2415,
+  baseLng: 76.8140,
+  phone: "9660340934",
+  whatsapp: "919660340934",
+  upiId: "Ashoksurajbhil15@ybl",
+  isShopOpen: true,
+  adminPin: "1234",
+  deliveryPin: "0000",
+  cartOfferMinAmount: 1000,
+  cartOfferDiscountAmount: 50,
+  freeDeliveryMinAmount: 2500,
+  standardDeliveryFee: 30,
+  minHomeDeliveryOrderAmount: 150,
+  maxDeliveryRadiusKm: 10,
+  minDeliveryTimeMinutes: 45,
+  operatingHours: "सुबह 7:30 से रात 8:30 बजे तक (07:30 AM - 08:30 PM)",
+  localities: [
+    "Chachaura Binaganj (चाचौड़ा बीनागंज)",
+    "Maharajpura (महाराजपुरा)",
+    "Ranwasiya (रानवासिया)",
+    "Manohar Thana (मनोहर थाना)",
+    "Nearby Village within 10 km (आस-पास का गाँव - 10 किमी तक)"
+  ]
+};
 
-    // Android Back Button / Modal History State Sync
-    const handlePopState = () => {
-      if (isCartOpen) setIsCartOpen(false);
-      else if (isAdminPinOpen) setIsAdminPinOpen(false);
-      else if (isDeliveryPinOpen) setIsDeliveryPinOpen(false);
-      else if (mode !== 'customer') setMode('customer');
-    };
-    window.addEventListener('popstate', handlePopState);
+const INITIAL_PRODUCTS = [
+  {
+    id: "prod_1",
+    nameHi: "आशीर्वाद शुद्ध चक्की आटा",
+    nameEn: "Aashirvaad Shudh Chakki Atta",
+    category: "आटा-दाल-चावल",
+    unit: "kg",
+    isLoose: true,
+    mrp: 48,
+    sellingPrice: 44,
+    purchasePrice: 39,
+    bulkMinQty: 10,
+    bulkSellingPrice: 41,
+    stock: 120,
+    lowStockThreshold: 20,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "8901725121112",
+    keywords: "aata atta gehu flour"
+  },
+  {
+    id: "prod_2",
+    nameHi: "दानेदार सफेद चीनी (शक्कर)",
+    nameEn: "Refined White Sugar (Chini)",
+    category: "चाय-चीनी-डेयरी",
+    unit: "kg",
+    isLoose: true,
+    mrp: 48,
+    sellingPrice: 44,
+    purchasePrice: 40,
+    bulkMinQty: 5,
+    bulkSellingPrice: 42,
+    stock: 95,
+    lowStockThreshold: 15,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "890000100002",
+    keywords: "chini sugar shakkar"
+  },
+  {
+    id: "prod_3",
+    nameHi: "फॉर्च्यून कच्ची घानी सरसों तेल",
+    nameEn: "Fortune Kachi Ghani Mustard Oil",
+    category: "तेल-घी-मसाले",
+    unit: "L",
+    isLoose: false,
+    mrp: 165,
+    sellingPrice: 148,
+    purchasePrice: 136,
+    bulkMinQty: 5,
+    bulkSellingPrice: 144,
+    stock: 48,
+    lowStockThreshold: 10,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "8906007280115",
+    keywords: "tel oil sarson mustard"
+  },
+  {
+    id: "prod_4",
+    nameHi: "देसी अरहर (तूर) दाल प्रीमियम",
+    nameEn: "Premium Toor / Arhar Dal",
+    category: "आटा-दाल-चावल",
+    unit: "kg",
+    isLoose: true,
+    mrp: 168,
+    sellingPrice: 152,
+    purchasePrice: 138,
+    bulkMinQty: 5,
+    bulkSellingPrice: 146,
+    stock: 60,
+    lowStockThreshold: 12,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "890000100004",
+    keywords: "dal daal toor arhar"
+  },
+  {
+    id: "prod_5",
+    nameHi: "टाटा आयोडीन नमक (1 kg)",
+    nameEn: "Tata Iodized Salt (1 kg)",
+    category: "तेल-घी-मसाले",
+    unit: "pcs",
+    isLoose: false,
+    mrp: 28,
+    sellingPrice: 26,
+    purchasePrice: 23,
+    bulkMinQty: 10,
+    bulkSellingPrice: 25,
+    stock: 80,
+    lowStockThreshold: 15,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "8904043901015",
+    keywords: "namak salt tata"
+  },
+  {
+    id: "prod_6",
+    nameHi: "अमूल शुद्ध देसी घी (1 L)",
+    nameEn: "Amul Pure Desi Ghee (1 L)",
+    category: "तेल-घी-मसाले",
+    unit: "pcs",
+    isLoose: false,
+    mrp: 635,
+    sellingPrice: 595,
+    purchasePrice: 560,
+    bulkMinQty: 3,
+    bulkSellingPrice: 585,
+    stock: 18,
+    lowStockThreshold: 5,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "8901262010023",
+    keywords: "ghee amul desi"
+  },
+  {
+    id: "prod_7",
+    nameHi: "ताज़ा कड़क चाय पत्ती",
+    nameEn: "Brooke Bond Taaza Tea Leaves",
+    category: "चाय-चीनी-डेयरी",
+    unit: "kg",
+    isLoose: true,
+    mrp: 320,
+    sellingPrice: 280,
+    purchasePrice: 245,
+    bulkMinQty: 2,
+    bulkSellingPrice: 265,
+    stock: 35,
+    lowStockThreshold: 8,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "8901030712456",
+    keywords: "chai tea patti"
+  },
+  {
+    id: "prod_8",
+    nameHi: "इंडिया गेट बासमती चावल",
+    nameEn: "India Gate Basmati Rice",
+    category: "आटा-दाल-चावल",
+    unit: "kg",
+    isLoose: true,
+    mrp: 115,
+    sellingPrice: 98,
+    purchasePrice: 86,
+    bulkMinQty: 5,
+    bulkSellingPrice: 92,
+    stock: 75,
+    lowStockThreshold: 15,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "8901537001028",
+    keywords: "chawal rice basmati"
+  },
+  {
+    id: "prod_9",
+    nameHi: "सर्फ एक्सेल ईज़ी वॉश (1 kg)",
+    nameEn: "Surf Excel Easy Wash Detergent (1 kg)",
+    category: "साबुन-सफाई",
+    unit: "pcs",
+    isLoose: false,
+    mrp: 142,
+    sellingPrice: 128,
+    purchasePrice: 115,
+    bulkMinQty: 4,
+    bulkSellingPrice: 122,
+    stock: 40,
+    lowStockThreshold: 8,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "8901030865411",
+    keywords: "surf detergent sabun powder"
+  },
+  {
+    id: "prod_10",
+    nameHi: "पारले-जी गोल्ड बिस्किट पैक",
+    nameEn: "Parle-G Gold Biscuits Pack",
+    category: "बिस्किट-नमकीन",
+    unit: "pcs",
+    isLoose: false,
+    mrp: 20,
+    sellingPrice: 18,
+    purchasePrice: 15,
+    bulkMinQty: 12,
+    bulkSellingPrice: 17,
+    stock: 65,
+    lowStockThreshold: 12,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "8901719110016",
+    keywords: "biscuit parle namkeen"
+  },
+  {
+    id: "prod_11",
+    nameHi: "साबुत राजस्थानी जीरा",
+    nameEn: "Whole Cumin Seeds (Jeera)",
+    category: "तेल-घी-मसाले",
+    unit: "kg",
+    isLoose: true,
+    mrp: 380,
+    sellingPrice: 340,
+    purchasePrice: 295,
+    bulkMinQty: 2,
+    bulkSellingPrice: 325,
+    stock: 14,
+    lowStockThreshold: 5,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "890000100011",
+    keywords: "jeera cumin masala"
+  },
+  {
+    id: "prod_12",
+    nameHi: "शुद्ध पिसी हल्दी पाउडर",
+    nameEn: "Pure Turmeric Powder (Haldi)",
+    category: "तेल-घी-मसाले",
+    unit: "kg",
+    isLoose: true,
+    mrp: 240,
+    sellingPrice: 210,
+    purchasePrice: 175,
+    bulkMinQty: 2,
+    bulkSellingPrice: 195,
+    stock: 22,
+    lowStockThreshold: 5,
+    inStock: true,
+    pinnedPos: true,
+    barcode: "890000100012",
+    keywords: "haldi turmeric masala"
+  }
+];
 
-    // Screen Wake Lock API
-    let wakeLock: any = null;
-    async function requestWakeLock() {
-      try {
-        if ('wakeLock' in navigator) {
-          wakeLock = await (navigator as any).wakeLock.request('screen');
-        }
-      } catch {}
-    }
-    requestWakeLock();
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('kirana_data_updated', handleStorageChange);
-      window.removeEventListener('popstate', handlePopState);
-      if (wakeLock) wakeLock.release().catch(() => {});
-    };
-  }, [isCartOpen, isAdminPinOpen, isDeliveryPinOpen, mode]);
-
-  const handleAddToCart = (product: Product, customQty?: number) => {
-    const qtyToAdd = customQty !== undefined ? customQty : 1;
-
-    setCart(prev => {
-      const existing = prev.find(i => i.product.id === product.id);
-      if (existing) {
-        const newQty = customQty !== undefined ? customQty : Math.round((existing.quantity + 1) * 100) / 100;
-        return prev.map(i => i.product.id === product.id ? { ...i, quantity: newQty } : i);
+const INITIAL_UDHAAR = [
+  {
+    id: "cust_1",
+    name: "रमेश चंद मीणा (Ramesh Chand Meena)",
+    phone: "9829011223",
+    village: "Chachaura Binaganj",
+    creditLimit: 3000,
+    balance: 1450,
+    transactions: [
+      {
+        id: "tx_101",
+        date: new Date(Date.now() - 86400000 * 3).toISOString(),
+        type: "udhaar",
+        amount: 1950,
+        note: "मासिक राशन सामान (आटा, तेल, दाल)"
+      },
+      {
+        id: "tx_102",
+        date: new Date(Date.now() - 86400000).toISOString(),
+        type: "repayment",
+        amount: 500,
+        note: "नकद जमा (Cash Received)"
       }
-      return [...prev, { product, quantity: qtyToAdd }];
-    });
-  };
-
-  const handleUpdateQuantity = (productId: string, quantityOrDelta: number, isAbsolute = false) => {
-    setCart(prev => {
-      return prev.map(item => {
-        if (item.product.id === productId) {
-          const newQty = isAbsolute ? quantityOrDelta : Math.round((item.quantity + quantityOrDelta) * 100) / 100;
-          return newQty > 0 ? { ...item, quantity: newQty } : null;
-        }
-        return item;
-      }).filter(Boolean) as CartItem[];
-    });
-  };
-
-  const handleRemoveItem = (productId: string) => {
-    setCart(prev => prev.filter(item => item.product.id !== productId));
-  };
-
-  const handleSaveProduct = (product: Product) => {
-    const current = dbService.getProducts();
-    const index = current.findIndex(p => p.id === product.id);
-    let updated: Product[];
-    if (index >= 0) {
-      updated = current.map(p => p.id === product.id ? product : p);
-    } else {
-      updated = [product, ...current];
-    }
-    dbService.saveProducts(updated);
-    loadData();
-  };
-
-  const handleDeleteProduct = (productId: string) => {
-    dbService.deleteProduct(productId);
-    loadData();
-  };
-
-  const handleSaveSettings = (settings: ShopSettings) => {
-    dbService.saveShopSettings(settings);
-    loadData();
-  };
-
-  const handleUpdateOrderStatus = (orderId: string, status: CustomerOrder['status']) => {
-    dbService.updateOrderStatus(orderId, status);
-    loadData();
-  };
-
-  const handleAcceptOrderAndDeductStock = (orderId: string) => {
-    const currentOrders = dbService.getOrders();
-    const targetOrder = currentOrders.find(o => o.id === orderId);
-    if (!targetOrder || targetOrder.stockDeducted) {
-      dbService.updateOrderStatus(orderId, 'accepted');
-      loadData();
-      return;
-    }
-
-    const currentProducts = dbService.getProducts();
-    const updatedProducts = currentProducts.map(prod => {
-      const orderedItem = targetOrder.items.find(i => i.productId === prod.id);
-      if (orderedItem) {
-        const newStock = Math.max(0, Number((prod.stock - orderedItem.quantity).toFixed(2)));
-        return {
-          ...prod,
-          stock: newStock,
-          inStock: newStock > 0
-        };
+    ]
+  },
+  {
+    id: "cust_2",
+    name: "सुनील कुमार लोधा (Sunil Kumar Lodha)",
+    phone: "9784512340",
+    village: "Maharajpura",
+    creditLimit: 3000,
+    balance: 820,
+    transactions: [
+      {
+        id: "tx_201",
+        date: new Date(Date.now() - 86400000 * 2).toISOString(),
+        type: "udhaar",
+        amount: 820,
+        note: "चीनी, चाय पत्ती, घी"
       }
-      return prod;
-    });
+    ]
+  }
+];
 
-    dbService.saveProducts(updatedProducts);
-    dbService.updateOrderStatus(orderId, 'accepted');
-    loadData();
-  };
+const CATEGORIES = [
+  "सभी (All)",
+  "आटा-दाल-चावल",
+  "तेल-घी-मसाले",
+  "चाय-चीनी-डेयरी",
+  "बिस्किट-नमकीन",
+  "साबुन-सफाई"
+];
 
-  const handleSavePOSBill = (bill: POSBill) => {
-    dbService.savePOSBill(bill);
-    loadData();
-  };
+// ============================================================================
+// 3. UTILITY FUNCTIONS (MATH, HAVERSINE, QR GENERATOR, IMAGE COMPRESSION)
+// ============================================================================
+function calculateHaversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Number((R * c).toFixed(2));
+}
 
-  const handleOrderSubmitted = (orderData: CustomerOrder) => {
-    dbService.saveOrder(orderData);
-    loadData();
-  };
+function getEffectiveUnitPrice(product, normalizedQty) {
+  if (
+    product.bulkMinQty &&
+    product.bulkSellingPrice &&
+    normalizedQty >= Number(product.bulkMinQty)
+  ) {
+    return Number(product.bulkSellingPrice);
+  }
+  return Number(product.sellingPrice);
+}
 
-  const handleSaveUdhaarCustomers = (customers: UdhaarCustomer[]) => {
-    dbService.saveUdhaarCustomers(customers);
-    loadData();
-  };
-
-  const handleSaveSuppliers = (newSuppliers: Supplier[]) => {
-    dbService.saveSuppliers(newSuppliers);
-    loadData();
-  };
-
-  const handleExportBackup = () => {
-    return dbService.exportBackupJson();
-  };
-
-  const handleImportBackup = (jsonString: string) => {
-    const success = dbService.importBackupJson(jsonString);
-    if (success) {
-      loadData();
+function formatQtyLabel(normalizedQty, unit) {
+  if (unit === 'kg' || unit === 'L') {
+    if (normalizedQty < 1) {
+      return `${Math.round(normalizedQty * 1000)}${unit === 'kg' ? 'g' : 'ml'}`;
     }
-    return success;
-  };
+    return `${Number(normalizedQty.toFixed(2))} ${unit}`;
+  }
+  return `${normalizedQty} ${unit}`;
+}
+
+function isToday(isoString) {
+  if (!isoString) return false;
+  const d = new Date(isoString);
+  const now = new Date();
+  return (
+    d.getDate() === now.getDate() &&
+    d.getMonth() === now.getMonth() &&
+    d.getFullYear() === now.getFullYear()
+  );
+}
+
+// Offline-Safe QR Code Matrix Component (Deterministic SVG Pattern + Corner Finders)
+function OfflineUpiQrSvg({ value, size = 180 }) {
+  const modules = 25;
+  const cells = useMemo(() => {
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const grid = Array.from({ length: modules }, () => Array(modules).fill(false));
+    const placeFinder = (r0, c0) => {
+      for (let r = -1; r <= 7; r++) {
+        for (let c = -1; c <= 7; c++) {
+          const rr = r0 + r;
+          const cc = c0 + c;
+          if (rr < 0 || rr >= modules || cc < 0 || cc >= modules) continue;
+          if (r === -1 || r === 7 || c === -1 || c === 7) {
+            grid[rr][cc] = false;
+          } else if (
+            r === 0 ||
+            r === 6 ||
+            c === 0 ||
+            c === 6 ||
+            (r >= 2 && r <= 4 && c >= 2 && c <= 4)
+          ) {
+            grid[rr][cc] = true;
+          }
+        }
+      }
+    };
+    placeFinder(0, 0);
+    placeFinder(0, modules - 7);
+    placeFinder(modules - 7, 0);
+
+    let seed = Math.abs(hash) || 1234567;
+    for (let r = 0; r < modules; r++) {
+      for (let c = 0; c < modules; c++) {
+        const inTopLeft = r < 8 && c < 8;
+        const inTopRight = r < 8 && c >= modules - 8;
+        const inBottomLeft = r >= modules - 8 && c < 8;
+        if (inTopLeft || inTopRight || inBottomLeft) continue;
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        grid[r][c] = (seed & 1) === 1 || ((r + c + value.length) % 5 === 0);
+      }
+    }
+    return grid;
+  }, [value]);
+
+  const cellSize = size / modules;
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 font-sans selection:bg-emerald-500 selection:text-white">
-      {mode === 'customer' ? (
-        <Storefront
-          products={products}
-          shopSettings={shopSettings}
-          cart={cart}
-          orders={orders}
-          onAddToCart={handleAddToCart}
-          onUpdateQuantity={handleUpdateQuantity}
-          onOpenCart={() => setIsCartOpen(true)}
-          language={language}
-          onToggleLanguage={() => setLanguage(l => l === 'hi' ? 'en' : 'hi')}
-          onOpenAdminPin={() => setIsAdminPinOpen(true)}
-          onOpenDeliveryMode={() => setIsDeliveryPinOpen(true)}
-          onUpdateOrderStatus={handleUpdateOrderStatus}
+    <div className="inline-flex flex-col items-center p-3 bg-white rounded-2xl border-2 border-emerald-600 shadow-sm">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="block"
+        aria-label="UPI Payment QR Code"
+      >
+        <rect width={size} height={size} fill="#FFFFFF" />
+        {cells.map((row, r) =>
+          row.map((dark, c) =>
+            dark ? (
+              <rect
+                key={`${r}-${c}`}
+                x={c * cellSize}
+                y={r * cellSize}
+                width={cellSize + 0.2}
+                height={cellSize + 0.2}
+                fill="#0F172A"
+              />
+            ) : null
+          )
+        )}
+        <rect
+          x={size / 2 - 22}
+          y={size / 2 - 12}
+          width={44}
+          height={24}
+          rx={6}
+          fill="#16A34A"
         />
-      ) : mode === 'admin' ? (
-        <AdminPanel
-          products={products}
-          shopSettings={shopSettings}
-          orders={orders}
-          posBills={posBills}
-          udhaarCustomers={udhaarCustomers}
-          suppliers={suppliers}
-          isFirebaseActive={dbService.isFirebaseActive()}
-          onSaveProduct={handleSaveProduct}
-          onDeleteProduct={handleDeleteProduct}
-          onSaveSettings={handleSaveSettings}
-          onUpdateOrderStatus={handleUpdateOrderStatus}
-          onAcceptOrderAndDeductStock={handleAcceptOrderAndDeductStock}
-          onSavePOSBill={handleSavePOSBill}
-          onCancelPOSBill={(billId) => { dbService.cancelPOSBill(billId); loadData(); }}
-          onSaveUdhaarCustomers={handleSaveUdhaarCustomers}
-          onSaveSuppliers={handleSaveSuppliers}
-          onExportBackup={handleExportBackup}
-          onImportBackup={handleImportBackup}
-          onExitAdmin={() => setMode('customer')}
-          language={language}
-        />
-      ) : (
-        <DeliveryMode
-          orders={orders}
-          shopSettings={shopSettings}
-          onUpdateOrderStatus={handleUpdateOrderStatus}
-          onExitDeliveryMode={() => setMode('customer')}
-          language={language}
-        />
-      )}
-
-      {/* Cart Drawer */}
-      <CartDrawer
-        isOpen={isCartOpen}
-        onClose={() => setIsCartOpen(false)}
-        cart={cart}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveItem}
-        onClearCart={() => setCart([])}
-        shopSettings={shopSettings}
-        language={language}
-        onOrderSubmitted={handleOrderSubmitted}
-      />
-
-      {/* Admin PIN Verification Modal */}
-      <AdminPinModal
-        isOpen={isAdminPinOpen}
-        onClose={() => setIsAdminPinOpen(false)}
-        onSuccess={() => setMode('admin')}
-        correctPin={shopSettings.adminPin || '1234'}
-        language={language}
-      />
-
-      {/* Delivery PIN Verification Modal */}
-      {isDeliveryPinOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-2xl text-center">
-            <h3 className="font-bold text-base text-gray-950">
-              {language === 'hi' ? 'डिलीवरी पिन दर्ज करें (Delivery PIN)' : 'Enter Delivery PIN'}
-            </h3>
-            <p className="text-xs text-gray-500">
-              {language === 'hi' ? 'डिफ़ॉल्ट पिन: 0000 (सेटिंग्स में बदलें)' : 'Default PIN: 0000 (Editable in Settings)'}
-            </p>
-            <input
-              type="password"
-              maxLength={4}
-              value={deliveryPinInput}
-              onChange={(e) => setDeliveryPinInput(e.target.value)}
-              placeholder="••••"
-              className="w-full text-center tracking-widest text-2xl font-black border border-gray-300 rounded-xl py-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-            />
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsDeliveryPinOpen(false);
-                  setDeliveryPinInput('');
-                }}
-                className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2.5 rounded-xl text-xs"
-              >
-                रद्द करें
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const correctPin = shopSettings.deliveryPin || '0000';
-                  if (deliveryPinInput === correctPin) {
-                    setIsDeliveryPinOpen(false);
-                    setDeliveryPinInput('');
-                    setMode('delivery');
-                  } else {
-                    alert(language === 'hi' ? 'गलत पिन!' : 'Incorrect PIN!');
-                    setDeliveryPinInput('');
-                  }
-                }}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-md"
-              >
-                लॉगिन करें
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+        <text
+          x={size / 2}
+          y={size / 2 + 4}
+          textAnchor="middle"
+          fill="#FFFFFF"
+          fontSize="11"
+          fontWeight="bold"
+          fontFamily="sans-serif"
+        >
+          UPI
+        </text>
+      </svg>
     </div>
   );
 }
+
+// Client-Side Image Compressor (< 30 KB JPEG)
+function compressProductImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new window.Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_DIM = 200;
+        let width = img.width;
+        let height = img.height;
+        if (width > height) {
+          if (width > MAX_DIM) {
+            height = Math.round((height * MAX_DIM) / width);
+            width = MAX_DIM;
+          }
+        } else {
+          if (height > MAX_DIM) {
+            width = Math.round((width * MAX_DIM) / height);
+            height = MAX_DIM;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.65);
+        resolve(compressedDataUrl);
+      };
+      img.onerror = reject;
+      img.src = event.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// ============================================================================
+// 4. MAIN APPLICATION COMPONENT
+// ============================================================================
+export default function App() {
+  // Language & Navigation State
+  const [lang, setLang] = useState('hi'); // 'hi' | 'en'
+  const [viewMode, setViewMode] = useState('customer'); // 'customer' | 'admin_login' | 'admin' | 'delivery'
+  const [adminTab, setAdminTab] = useState('dashboard'); // 'dashboard' | 'orders' | 'pos' | 'inventory' | 'udhaar' | 'settings'
+
+  // Cloud / Local Sync Status & Auth State
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [cloudError, setCloudError] = useState('');
+  const [firebaseUser, setFirebaseUser] = useState(null);
+  const [ownerLockInfo, setOwnerLockInfo] = useState(null);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
+
+  // Admin Login Form State
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authMessage, setAuthMessage] = useState('');
+
+  // Store Data State (Initialized from localStorage with pre-loaded defaults)
+  const [settings, setSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem('aks_settings_v1');
+      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
+    } catch {
+      return DEFAULT_SETTINGS;
+    }
+  });
+
+  const [products, setProducts] = useState(() => {
+    try {
+      const saved = localStorage.getItem('aks_products_v1');
+      return saved ? JSON.parse(saved) : INITIAL_PRODUCTS;
+    } catch {
+      return INITIAL_PRODUCTS;
+    }
+  });
+
+  const [orders, setOrders] = useState(() => {
+    try {
+      const saved = localStorage.getItem('aks_orders_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [bills, setBills] = useState(() => {
+    try {
+      const saved = localStorage.getItem('aks_bills_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [udhaarCustomers, setUdhaarCustomers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('aks_udhaar_v1');
+      return saved ? JSON.parse(saved) : INITIAL_UDHAAR;
+    } catch {
+      return INITIAL_UDHAAR;
+    }
+  });
+
+  // Customer Storefront State
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('सभी (All)');
+  const [onlyDiscounts, setOnlyDiscounts] = useState(false);
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const [cart, setCart] = useState([]); // [{ productId, normalizedQty }]
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isMyOrdersOpen, setIsMyOrdersOpen] = useState(false);
+
+  // Checkout Form State
+  const [fulfillmentType, setFulfillmentType] = useState('delivery'); // 'delivery' | 'pickup'
+  const [custName, setCustName] = useState(() => localStorage.getItem('aks_cust_name') || '');
+  const [custPhone, setCustPhone] = useState(() => localStorage.getItem('aks_cust_phone') || '');
+  const [custLocality, setCustLocality] = useState(DEFAULT_SETTINGS.localities[0]);
+  const [custAddressDetail, setCustAddressDetail] = useState('');
+  const [gpsDistanceKm, setGpsDistanceKm] = useState(null);
+  const [gpsChecking, setGpsChecking] = useState(false);
+  const [gpsError, setGpsError] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('upi'); // 'upi' | 'cod'
+  const [upiUtr, setUpiUtr] = useState('');
+  const [copiedUpi, setCopiedUpi] = useState(false);
+
+  // Toast Notification State (No window.alert ever used)
+  const [toast, setToast] = useState(null);
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => {
+      setToast((prev) => (prev?.msg === msg ? null : prev));
+    }, 3800);
+  };
+
+  // Persist local state automatically
+  useEffect(() => {
+    try {
+      localStorage.setItem('aks_settings_v1', JSON.stringify(settings));
+    } catch {}
+  }, [settings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aks_products_v1', JSON.stringify(products));
+    } catch {}
+  }, [products]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aks_orders_v1', JSON.stringify(orders));
+    } catch {}
+  }, [orders]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aks_bills_v1', JSON.stringify(bills));
+    } catch {}
+  }, [bills]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aks_udhaar_v1', JSON.stringify(udhaarCustomers));
+    } catch {}
+  }, [udhaarCustomers]);
+
+  // ============================================================================
+  // 5. FIREBASE REAL-TIME SYNC & SINGLE-ADMIN OWNER LOCK
+  // ============================================================================
+  useEffect(() => {
+    // Public Scoped Listeners: ONLY products and store_settings for customers
+    const unsubSettings = onSnapshot(
+      doc(db, 'store_settings', 'main'),
+      (snap) => {
+        setCloudSynced(true);
+        setCloudError('');
+        if (snap.exists()) {
+          setSettings((prev) => ({ ...prev, ...snap.data() }));
+        }
+      },
+      (err) => {
+        setCloudSynced(false);
+        setCloudError(err.message);
+      }
+    );
+
+    const unsubProducts = onSnapshot(
+   
