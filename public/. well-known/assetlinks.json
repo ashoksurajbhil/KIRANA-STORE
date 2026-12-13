@@ -3,6 +3,6 @@
       "target": {
         "namespace": "android_app",
         "package_name": "app.vercel.kirana_store_pi.twa",
-        "sha256_cert_fingerprints": ["01:87:39:46:4E:1E:20:FE:69:DE:6C:BF:92:7C:57:63:1B:0A:B7:40:B0:72:B9:40:DF:B0:AA:4A:FD:4C:B5:CD"]
+        "sha256_cert_fingerprints": ["49:22:FE:69:28:AF:04:B1:12:5F:EA:BB:FE:68:5B:BB:7A:1D:65:7E:87:87:88:88:CB:38:A1:DF:1E:39:B8:78"]
       }
     }]
