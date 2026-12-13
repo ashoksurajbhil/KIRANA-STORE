@@ -1,21 +1,22 @@
 {
-  "name": "अशोक किराना स्टोर - Ashok Kirana Store",
+  "name": "Ashok Kirana Store",
   "short_name": "Ashok Kirana",
-  "description": "Mobile-first PWA for Ashok Kirana & Grocery store with real-time customer storefront, barcode scanner, POS billing, and UPI verification.",
+  "description": "अशोक किराना स्टोर — घर बैठे लाइव सामान, ताज़ा रेट और तेज़ WhatsApp ऑर्डर",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#16a34a",
   "orientation": "portrait",
+  "theme_color": "#16a34a",
+  "background_color": "#16a34a",
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
